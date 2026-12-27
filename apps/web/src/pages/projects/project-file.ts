@@ -1,8 +1,8 @@
 /** One JSON file that holds a project, its media and its avatars. Everything read from a file is checked before use. */
 import {
-  PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
+  PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type LayerCue, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
 } from '@openheygen/contracts';
-import { sceneInputHash, seenBySource, type StudioStore } from '@openheygen/studio-core';
+import { sceneInputHash, scriptTrack, seenBySource, type StudioStore } from '@openheygen/studio-core';
 import { projectAssetIds, takeInputs } from '../common/projects.ts';
 
 const FORMAT = 'talking-video-project'; const VERSION = 1;
@@ -67,11 +67,23 @@ function readBackground(v: unknown, at: string): Background {
   const b = obj(v, at);
   return oneOf(b.kind, at, ['color', 'image'] as const) === 'color' ? { kind: 'color', color: color(b.color, at) } : { kind: 'image', assetId: id(b.assetId, at) };
 }
+function readCue(v: unknown, at: string): LayerCue {
+  const cue = obj(v, at);
+  const anchor = (value: unknown) => {
+    if (value === null || value === 'missing') return value;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw damaged(at);
+    return value;
+  };
+  const start = anchor(cue.start); const end = anchor(cue.end);
+  if (typeof start === 'number' && typeof end === 'number' && start > end) throw damaged(at);
+  return { start, end };
+}
 function readElement(v: unknown, at: string): SceneElement {
   const e = obj(v, at);
   const base = {
     id: id(e.id, at), name: str(e.name, at), x: num(e.x, at, -10, 10), y: num(e.y, at, -10, 10), w: num(e.w, at, 0, 20), h: num(e.h, at, 0, 20),
     from: num(e.from, at, 0, 1), to: num(e.to, at, 0, 1), ...(e.hidden === undefined ? {} : { hidden: bool(e.hidden, at) }),
+    ...(e.cue === undefined ? {} : { cue: readCue(e.cue, `${at} cue`) }),
   };
   switch (oneOf(e.type, at, ['text', 'shape', 'image'] as const)) {
     case 'text': return {
@@ -94,16 +106,21 @@ function readTake(v: unknown, at: string): SceneTake {
     ...(t.redo === undefined ? {} : { redo: str(t.redo, at, 100) }), ...(t.ignoresMotion === undefined ? {} : { ignoresMotion: bool(t.ignoresMotion, at) }),
     segments: list(t.segments, at, 2000, (x) => { const s = obj(x, at); return { audioAssetId: id(s.audioAssetId, at), videoAssetId: maybe(s.videoAssetId, (y) => id(y, at)), durationSec: num(s.durationSec, at, 0, DAY) }; }),
     words: list(t.words, at, 100_000, (x) => { const w = obj(x, at); return { text: str(w.text, at, 1000), start: num(w.start, at, 0, DAY), end: num(w.end, at, 0, DAY) }; }),
+    ...(t.wordTiming === undefined ? {} : { wordTiming: oneOf(t.wordTiming, at, ['provider', 'estimated', 'mixed'] as const) }),
   };
 }
 function readScene(v: unknown, at: string): Scene {
   const s = obj(v, at); const l = obj(s.layout, at);
-  return {
+  const scene: Scene = {
     id: id(s.id, at), script: str(s.script, at, 200_000), avatarId: maybe(s.avatarId, (x) => id(x, at)), voice: maybe(s.voice, (x) => readVoice(x, `${at} voice`)),
     audioAssetId: maybe(s.audioAssetId, (x) => id(x, at)), motionPrompt: str(s.motionPrompt, at, 10_000), background: readBackground(s.background, `${at} background`),
     layout: { mode: oneOf(l.mode, `${at} layout`, ['full', 'circle', 'closeup'] as const), radius: num(l.radius, at, 0, 10_000), x: num(l.x, at, -10, 10), y: num(l.y, at, -10, 10), scale: num(l.scale, at, 0, 100) },
     elements: list(s.elements, `${at} element`, 1000, readElement), take: maybe(s.take, (x) => readTake(x, `${at} take`)),
   };
+  for (const { cue } of scene.elements) {
+    if (cue && [cue.start, cue.end].some((edge) => typeof edge === 'number' && edge >= scriptTrack(scene).words.length)) throw damaged(`${at} cue`);
+  }
+  return scene;
 }
 function readProject(v: unknown): Project {
   const p = obj(v, 'project'); const c = obj(p.captions, 'captions');

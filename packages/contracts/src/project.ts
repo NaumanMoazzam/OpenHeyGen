@@ -11,12 +11,18 @@ export type Background = { kind: 'color'; color: string } | { kind: 'image'; ass
 /** full = photo fills the frame, circle = round cut-out, closeup = zoomed on the face. */
 export interface AvatarLayout { mode: 'full' | 'circle' | 'closeup'; radius: number; x: number; y: number; scale: number }
 
+/** Zero-based script word, scene boundary (null), or a deleted word awaiting repair. */
+export type WordAnchor = number | null | 'missing';
+/** Both endpoints include the chosen word, even for a single-word cue. */
+export interface LayerCue { start: WordAnchor; end: WordAnchor }
+
 interface ElementBase {
   id: string; name: string;
   /** Position and size as fractions of the frame, 0 to 1. x and y are the top-left corner. */
   x: number; y: number; w: number; h: number;
-  /** When it shows, as fractions of the scene, 0 to 1. */
+  /** Manual timing, also the fallback for an unresolved cue or an older reader. */
   from: number; to: number;
+  cue?: LayerCue;
   hidden?: boolean;
 }
 export interface TextElement extends ElementBase { type: 'text'; text: string; color: string; size: number; weight: 400 | 600 | 800; align: 'left' | 'center' | 'right'; background?: string }
@@ -28,7 +34,10 @@ export type SceneElement = TextElement | ShapeElement | ImageElement;
 export interface Word { text: string; start: number; end: number }
 export interface TakeSegment { audioAssetId: string; /** null = show the still photo */ videoAssetId: string | null; durationSec: number }
 /** A finished generation. Stale when inputHash no longer matches the scene. */
-export interface SceneTake { inputHash: string; segments: TakeSegment[]; words: Word[]; durationSec: number; createdAt: number; talkingPhotoProviderId: string | null;
+export interface SceneTake {
+  inputHash: string; segments: TakeSegment[]; words: Word[]; durationSec: number; createdAt: number; talkingPhotoProviderId: string | null;
+  /** Older takes did not record how the timestamps were obtained. */
+  wordTiming?: 'provider' | 'estimated' | 'mixed';
   /** Set after "Make again". Keeps later changes on the new version instead of going back to the old one. */
   redo?: string;
   /** The source could not follow movement directions, so changing them does not make this out of date. */
@@ -82,6 +91,10 @@ export interface Asset { id: string; kind: AssetKind; name: string; blob: Blob; 
 }
 /** Nobody's face or recorded voice can be used without one of these. */
 export interface Consent { basis: 'self' | 'permission' | 'synthetic'; attestedAt: number; note?: string }
-export interface Avatar { id: string; name: string; photoAssetId: string; consent: Consent; createdAt: number }
+export interface Avatar {
+  id: string; name: string; photoAssetId: string; consent: Consent; createdAt: number;
+  /** Local catalogue origin only. Never used as evidence of consent or imported from project files. */
+  starterId?: string;
+}
 export interface BrandKit { id: string; name: string; colors: string[]; logoAssetId: string | null; createdAt: number }
 export interface ExportedVideo { id: string; projectId: string; title: string; assetId: string; mimeType: string; durationSec: number; createdAt: number }

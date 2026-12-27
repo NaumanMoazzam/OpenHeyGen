@@ -64,7 +64,7 @@ class Player {
   private readonly paint: CanvasRenderingContext2D;
 
   constructor(
-    private readonly canvas: HTMLCanvasElement, private readonly project: Project, private readonly audio: AudioContext, private readonly output: AudioNode,
+    canvas: HTMLCanvasElement, private readonly project: Project, private readonly audio: AudioContext, private readonly output: AudioNode,
     private readonly images: Map<string, CanvasImageSource>, private readonly speech: Map<string, AudioBuffer>, private readonly videoBlobs: Map<string, Blob>,
     private readonly music: AudioBuffer | null, private readonly hooks: PlayerHooks,
   ) {

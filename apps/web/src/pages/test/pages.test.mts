@@ -116,3 +116,30 @@ it('needs a choice and a tick for consent', () => {
   expect(consentFrom({ basis: 'self', ticked: true, note: '' })).toMatchObject({ basis: 'self' });
 });
 it('formats names and times', () => { expect(fileName('My / video: 1', 'mp4')).toBe('My-video-1.mp4'); expect(relativeTime(0, 7_200_000)).toBe('2 hours ago'); });
+
+describe('word cues in project files', () => {
+  const picture = { id: 'pic', type: 'image' as const, name: 'Portrait', x: 0, y: 0, w: 0.3, h: 0.3, from: 0.5, to: 1, cue: { start: 1, end: null } };
+  it('round trips cues, timing source and image references while translations flag the changed words', async () => {
+    const { project, avatar } = await sample(store);
+    const s = project.scenes[0]!;
+    s.elements.push({ ...picture, assetId: avatar.photoAssetId });
+    s.take!.wordTiming = 'mixed';
+    const { project: copy } = await importProject(store, await (await exportProject(store, project)).text());
+    const scene = copy.scenes[0]!;
+    expect(scene.elements[0]).toMatchObject(picture);
+    expect(scene.take?.wordTiming).toBe('mixed');
+    const translated = translatedCopy(copy, 'French', { [scene.id]: 'Bonjour.' }, null);
+    expect(translated.scenes[0]!.elements[0]).toMatchObject({ from: 0.5, to: 1, cue: { start: 'missing', end: null } });
+    expect(scene.elements[0]!.cue).toEqual({ start: 1, end: null });
+    const loaded = parseProjectFile(await (await exportProject(store, translated)).text());
+    expect(loaded.project.scenes[0]!.elements[0]?.cue?.start).toBe('missing');
+  });
+  it('rejects invalid word references before importing any media', async () => {
+    for (const [start, end] of [[-1, 0], [1.1, 1], [12, null], ['1', 1], [1, 0], [null, 2]]) {
+      const file = await edit((f) => {
+        f.project.scenes[0].elements = [{ ...picture, assetId: f.avatars[0].photoAssetId, cue: { start, end } }];
+      });
+      expect(() => parseProjectFile(file)).toThrow(/cue/);
+    }
+  });
+});

@@ -125,6 +125,7 @@ export async function generateScene(options: GenerateOptions & GenerateExtras): 
   const voiceShare = stage ? 0.2 : 1;
   const clips: Clip[] = [];
   const words: Word[] = [];
+  let wordTiming: SceneTake['wordTiming'] = 'estimated';
   let length = 0;
   if (scene.audioAssetId) {
     report('Reading the recording', 0);
@@ -144,7 +145,10 @@ export async function generateScene(options: GenerateOptions & GenerateExtras): 
       report(step, from);
       const spoken = await cancellable(signal, speak(text, step, from, voiceShare / parts.length));
       clips.push(...await toClips(spoken.asset.id, spoken.asset.blob, spoken.audio));
-      words.push(...(spoken.asset.words?.length ? placeWords(spoken.asset.words, spoken.audio.durationSec, length) : estimateWords(text, spoken.audio.durationSec, length)));
+      const stamps = placeWords(spoken.asset.words ?? [], spoken.audio.durationSec, length);
+      const source = stamps.length ? 'provider' : 'estimated';
+      wordTiming = i && wordTiming !== source ? 'mixed' : source;
+      words.push(...(stamps.length ? stamps : estimateWords(text, spoken.audio.durationSec, length)));
       length += spoken.audio.durationSec;
     }
   }
@@ -163,7 +167,7 @@ export async function generateScene(options: GenerateOptions & GenerateExtras): 
   }
   throwIfCancelled(signal);
   report('Done', 1);
-  return { inputHash, segments, words, durationSec: segments.reduce((sum, s) => sum + s.durationSec, 0), createdAt: Date.now(), talkingPhotoProviderId: faceId, ...(salt ? { redo: salt } : {}), ...(motion ? {} : { ignoresMotion: true }) };
+  return { inputHash, segments, words, wordTiming, durationSec: segments.reduce((sum, s) => sum + s.durationSec, 0), createdAt: Date.now(), talkingPhotoProviderId: faceId, ...(salt ? { redo: salt } : {}), ...(motion ? {} : { ignoresMotion: true }) };
 
   /** Settings such as a model or server address change the result, so they are part of the key. Secrets never are. */
   function cacheKey(p: BoundProvider, parts: unknown[]): Promise<string> {

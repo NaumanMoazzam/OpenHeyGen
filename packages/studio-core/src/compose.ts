@@ -1,7 +1,8 @@
 /** Paints one frame. The canvas, thumbnails, preview and export all use drawFrame, so they always match. */
 import { FRAME_SIZE, type Aspect, type AvatarLayout, type CaptionSettings, type Project, type Scene, type SceneElement, type TextElement } from '@openheygen/contracts';
 import type { FrameImages } from './api.ts';
-import { buildCues, captionStyle, cueAt, sceneDuration, sceneWords, type Cue } from './captions.ts';
+import { buildCues, captionStyle, cueAt, sceneWords, type Cue } from './captions.ts';
+import { visibleLayers } from './layer-timing.ts';
 import { graphemes, isRtl, needsSpace, tokenize } from './text.ts';
 
 /**
@@ -59,11 +60,6 @@ export function avatarBox(layout: AvatarLayout, frame: Size): Rect & { radius: n
 }
 export const avatarCrop = (layout: AvatarLayout, media: Size, box: Size): Rect =>
   coverCrop(media, box, layout.mode === 'closeup' ? CLOSEUP_ZOOM : 1, FACE_Y);
-
-/** from and to are fractions of the scene. An element that lasts to 1 is still there on the very last frame. */
-export function isVisible(e: SceneElement, fraction: number): boolean {
-  return !e.hidden && fraction >= e.from && (fraction < e.to || e.to >= 1);
-}
 
 type Measure = (text: string) => number;
 /** Breaks text into lines. `broken` means a single word was too wide and had to be cut. */
@@ -149,8 +145,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, project: Project, scene
       drawCrop(ctx, avatar.source, avatarCrop(scene.layout, avatar.size, box), box);
       ctx.restore();
     }
-    const fraction = clamp(timeSec / sceneDuration(scene), 0, 1);
-    for (const e of scene.elements) if (isVisible(e, fraction)) { ctx.save(); drawElement(ctx, e, frame, images); ctx.restore(); }
+    for (const e of visibleLayers(scene, timeSec)) { ctx.save(); drawElement(ctx, e, frame, images); ctx.restore(); }
     if (project.captions.enabled) drawCaption(ctx, scene, project.aspect, project.captions, timeSec);
     if (project.aiLabel !== false) drawAiLabel(ctx, frame);
   }

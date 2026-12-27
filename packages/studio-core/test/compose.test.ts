@@ -1,7 +1,8 @@
 import type { Project, SceneElement } from '@openheygen/contracts';
 import { describe, expect, test } from 'vitest';
 import { splitAudio, encodeWav, padAudio, type DecodedAudio } from '../src/audio.ts';
-import { assetKey, avatarBox, avatarCrop, avatarKey, captionLines, containRect, coverCrop, drawFrame, fitText, isVisible, LINE_HEIGHT, wrapText } from '../src/compose.ts';
+import { assetKey, avatarBox, avatarCrop, avatarKey, captionLines, containRect, coverCrop, drawFrame, fitText, LINE_HEIGHT, wrapText } from '../src/compose.ts';
+import { isVisible, rebaseCues, scriptTrack } from '../src/layer-timing.ts';
 import { createProject, createScene } from '../src/project.ts';
 import { pickRecordingType } from '../src/render.ts';
 import { buildTimeline, clipIndexAt, speechRanges } from '../src/timeline.ts';
@@ -110,4 +111,19 @@ test('adds a duration to an open WebM recording', async () => {
   expect(out.byteLength).toBe(bytes.length + 11 + 3); expect(out.getUint32(21)).toBe(0x10000000 + 18);
   expect(out.getUint16(25)).toBe(0x4489); expect(out.getFloat64(28)).toBe(12_500); expect(out.getUint32(43)).toBe(0x1f43b675);
   const other = new Blob(['not webm']); expect(await addWebmDuration(other, 1)).toBe(other);
+});
+
+test('photo cues paint on the same spoken word before and after a script insertion', () => {
+  const s = createScene();
+  s.script = 'The bird flew home.';
+  s.elements.push({ id: 'bird', name: 'bird', type: 'image', assetId: 'pic', x: 0.2, y: 0.2, w: 0.3, h: 0.4, from: 0, to: 1, cue: { start: 1, end: 1 } });
+  const picture = { name: 'bird', width: 128, height: 128 } as unknown as CanvasImageSource;
+  for (const scene of [s, rebaseCues(s, { ...s, script: 'The sun rose. Winter ended. ' + s.script })]) {
+    const project = { ...createProject(), scenes: [scene] };
+    for (const word of scriptTrack(scene).words) {
+      const { ctx, log } = recorder();
+      drawFrame(ctx, project, 0, (word.start + word.end) / 2, { get: (key) => key === assetKey('pic') ? picture : undefined });
+      expect(log.includes('image:bird')).toBe(word.text === 'bird');
+    }
+  }
 });
