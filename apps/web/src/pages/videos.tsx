@@ -1,7 +1,7 @@
 import type { ExportedVideo } from '@openheygen/contracts';
 import { EmptyState, Notice } from '@openheygen/ui-theme';
 import { Clapperboard, Download, Film, Play, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { go } from '../router.ts';
 import { useApp, useAssetUrl, useCollection, useProjects } from '../services.tsx';
 import { CardMenu } from './common/card-menu.tsx';
@@ -37,5 +37,14 @@ export default function Videos() {
 }
 function Poster({ assetId }: { assetId: string }) {
   const url = useAssetUrl(assetId);
-  return url ? <video src={url} muted playsInline preload="metadata" tabIndex={-1} /> : null;
+  const preview = useCallback((video: HTMLVideoElement | null) => {
+    if (!video || !url) return;
+    video.src = url;
+    // Stop an in-flight metadata request before useAssetUrl revokes the source.
+    return () => {
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [url]);
+  return url ? <video ref={preview} muted playsInline preload="metadata" tabIndex={-1} /> : null;
 }

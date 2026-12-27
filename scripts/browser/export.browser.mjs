@@ -89,11 +89,16 @@ test('a repeated word keeps its layer after a script edit, reload and local expo
   expect(text).toContain('00:00:04,000');
   expect(text).toContain('Cross the river at sunrise.');
 
-  // Read the saved WebM, not the editor canvas. Sample the first and second
-  // occurrence of "river", then the final word of this four-second recording.
   await page.goto('./#/videos');
+  const preview = page.locator('.lc-art video');
+  await expect.poll(() => preview.evaluate((video) => video.readyState)).toBeGreaterThanOrEqual(1);
+  // Retain the removed thumbnail to check it releases its media on navigation.
+  const thumbnail = await preview.elementHandle();
   await page.locator('a[href^="#/watch/"]').first().click();
   await expect(page).toHaveURL(/#\/watch\//);
+  await expect.poll(() => thumbnail.evaluate((video) => video.readyState)).toBe(0);
+
+  // Sample each occurrence of "river" and the final word in the saved WebM.
   const player = page.locator('video[controls]');
   await expect.poll(() => player.evaluate((v) => v.readyState)).toBeGreaterThanOrEqual(2);
   const marker = await player.evaluate(async (video) => {
