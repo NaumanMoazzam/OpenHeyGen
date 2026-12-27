@@ -8,6 +8,15 @@ npm run check
 
 It checks types and module boundaries, tests the packages, the app and the local runner, then builds the app. GitHub runs the same command.
 
+For interface changes, run the browser tests against that build. Install Chromium once with Playwright.
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:browser
+```
+
+Each test opens a fresh browser profile. The tests serve `apps/web/dist` on loopback and block requests to other sites. Run `npm run build` again after editing the app.
+
 ## Boundary rules
 
 - `contracts` imports nothing. `providers` and `studio-core` import only `contracts`. `ui-theme` imports none of our packages. `apps/web` may use all four. `npm run check:boundaries` checks this.

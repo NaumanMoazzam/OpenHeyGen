@@ -16,6 +16,7 @@
     "build": "npm run build -w @openheygen/web",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "test:runner": "npm test -w @openheygen/runner",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "notices": "node scripts/notices.mjs",
@@ -24,6 +25,7 @@
     "local": "npm run build && npm start -w @openheygen/runner"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

@@ -5,6 +5,8 @@ dist
 .env*
 !.env.example
 coverage
+/test-results/
+/playwright-report/
 plugins.local
 
 # Local preview settings
