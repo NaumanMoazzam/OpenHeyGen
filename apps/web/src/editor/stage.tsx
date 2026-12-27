@@ -129,12 +129,12 @@ export function Stage() {
             onDoubleClick={() => { if (item.element?.type === 'text') setEditing(item.id); else if (!item.element) ed.openTool('avatar'); }}>
             {editing === item.id && item.element?.type === 'text' ? <InlineText element={item.element} scale={size.width / frame.width} onDone={() => setEditing(null)} />
               : item === selected ? handlesFor(item, size.height).map((h) => <i key={h} className={`ed-handle ${h}`} onPointerDown={(e) => drag(e, item, h)} />) : null}
-            {item === selected && dimensions ? <span className="ed-size" aria-hidden="true">{dimensions}</span> : null}
           </div>)}
           {guides.x ? <i className="ed-guide x" /> : null}{guides.y ? <i className="ed-guide y" /> : null}
         </div>}
       </div>
     </div>
+    {!playing && dimensions ? <span className="ed-size" aria-hidden="true">{dimensions}</span> : null}
     <div className="ed-zoom" role="group" aria-label="Zoom" onPointerDown={(e) => e.stopPropagation()}>
       <button type="button" aria-label="Zoom out" title="Zoom out" disabled={shown <= MIN_ZOOM + 0.001} onClick={() => step(-1)}><Minus size={14} /></button>
       <Popover menu label={`Zoom, ${percent(shown)}`} className="ed-zoom-now" width={130} trigger={percent(shown)}>{(close) => <>

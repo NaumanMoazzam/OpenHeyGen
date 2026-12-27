@@ -38,7 +38,7 @@ export function Sidebar({ page, id, section, open, moving, onToggle, onMoved }: 
 
 /** Phones: a bar on top, and the rail with its panel in a drawer. */
 export function TopBar({ onMenu, children }: { onMenu: () => void; children: ReactNode }) {
-  return <header className="sh-top"><IconButton label="Open menu" outlined aria-haspopup="dialog" onClick={onMenu}><Menu size={18} strokeWidth={1.75} /></IconButton><a className="sr-only" href="#/home">{BRAND.name}, home</a>{children}</header>;
+  return <header className="sh-top"><IconButton label="Open menu" outlined aria-haspopup="dialog" onClick={onMenu}><Menu size={18} strokeWidth={1.75} /></IconButton><a className="btn sh-skip" href="#/home">{BRAND.name}, home</a>{children}</header>;
 }
 /** Choosing a section shows its panel and stays open, so its other pages are one tap away. */
 export function Drawer({ open, onClose, page, id, section }: Place & { section: Section | undefined; open: boolean; onClose: () => void }) {
