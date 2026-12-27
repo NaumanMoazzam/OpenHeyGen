@@ -1,10 +1,9 @@
 import type { Voice, VoiceChoice } from '@openheygen/contracts';
-import { Button, EmptyState, Notice } from '@openheygen/ui-theme';
+import { Button, EmptyState, Notice, Popover } from '@openheygen/ui-theme';
 import { AudioLines, Cable, Check, ChevronDown, Clapperboard, Copy, Heart, Mic, Pause, Play, Plus, RefreshCw, SlidersHorizontal, UserRound, WandSparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useProjects } from '../../services.tsx';
 import { StubButton, useStub } from '../../stubs/ui.tsx';
-import { Pop } from '../avatars/pop.tsx';
 import { PillTabs } from '../avatars/sheet.tsx';
 import { CardMenu } from '../common/card-menu.tsx';
 import { money, plural } from '../common/format.ts';
@@ -61,9 +60,9 @@ export function VoiceBrowser({ marked, onMark }: { marked?: VoiceChoice | null; 
   return <div className="vo">
     <div className="ppl-bar"><PillTabs label="Voices" value={tab} onChange={setTab} options={[{ value: 'avatar', label: 'Avatar voices' }, { value: 'mine', label: 'My voices' }, { value: 'library', label: 'Library' }]} />
       <SearchBox label="Search voices" value={query} onChange={setQuery} />
-      <Pop label="New voice" className="ppl-pill" trigger={<><Plus size={16} aria-hidden="true" />New voice</>}>{() => <div className="ppl-menu">
+      <Popover align="end" label="New voice" className="ppl-pill" trigger={<><Plus size={16} aria-hidden="true" />New voice</>}>{() => <div className="ppl-menu">
         <StubButton stub="voice-clone"><Copy size={18} aria-hidden="true" />Clone a voice</StubButton><StubButton stub="voice-design"><WandSparkles size={18} aria-hidden="true" />Design a voice</StubButton>
-        <a href="#/settings?stage=voice"><Cable size={18} aria-hidden="true" />Connect a source</a></div>}</Pop></div>
+        <a href="#/settings?stage=voice"><Cable size={18} aria-hidden="true" />Connect a source</a></div>}</Popover></div>
     <SetupNotice stage="voice" purpose="Listing voices" />
     {error ? <Notice tone="danger">{error} <a href="#/settings?stage=voice">Check AI sources</a></Notice> : null}
     {preview.error ? <Notice tone="danger">{preview.error}</Notice> : null}
@@ -77,17 +76,17 @@ export function VoiceBrowser({ marked, onMark }: { marked?: VoiceChoice | null; 
         <div className="vo-filters"><span aria-live="polite">{plural(shown.length, 'voice')}</span>
           <Choices label="Language" all="All languages" value={language} options={unique(all.map((v) => speech(v).language))} onChange={(v) => { setLanguage(v); setAccent(''); }} />
           <Choices label="Accent" all="All accents" value={accent} options={unique(all.filter((v) => !language || speech(v).language === language).map((v) => speech(v).accent))} onChange={setAccent} />
-          <Pop label={`Filters, ${filters} on`} className="ppl-pill" width={300} trigger={<><b className="vo-count">{filters}</b>Filters<SlidersHorizontal size={14} aria-hidden="true" /></>}>{() => <div className="vo-filter"><h3>Filters</h3>
+          <Popover align="end" label={`Filters, ${filters} on`} className="ppl-pill" width={300} trigger={<><b className="vo-count">{filters}</b>Filters<SlidersHorizontal size={14} aria-hidden="true" /></>}>{() => <div className="vo-filter"><h3>Filters</h3>
             {unique(all.map((v) => v.gender)).length ? <fieldset><legend>Voice type</legend>{unique(all.map((v) => v.gender)).map((g) => <label key={g}><input type="checkbox" checked={genders.includes(g)} onChange={(e) => setGenders(e.target.checked ? [...genders, g] : genders.filter((x) => x !== g))} />{g[0]!.toUpperCase() + g.slice(1)}</label>)}</fieldset> : null}
             <fieldset><legend>Samples</legend><label><input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} />Free sample only</label></fieldset>
-            <StubButton stub="voice-tags" className="btn btn-block">Age, style and use</StubButton></div>}</Pop></div>
+            <StubButton stub="voice-tags" className="btn btn-block">Age, style and use</StubButton></div>}</Popover></div>
         {shown.length ? <ul className="vo-list">{shown.slice(0, limit).map((v) => row(v, 'all'))}</ul>
           : tab === 'mine' && !all.some((v) => liked.includes(key(v))) ? <EmptyState icon={<Heart />} title="No voices kept yet">Press the heart beside a voice in the library to keep it here.</EmptyState> : <EmptyState icon={<AudioLines />} title="No voices match">Change the search or filters.</EmptyState>}
         {shown.length > limit ? <Button className="vo-all" onClick={() => setLimit((l) => l + PAGE)}>Show more</Button> : null}</>}
   </div>;
 }
 function Choices({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: string[]; onChange: (v: string) => void }) {
-  return <Pop label={`${label}: ${value || all}`} className="ppl-pill" width={220} trigger={<><span>{value || all}</span><ChevronDown size={14} aria-hidden="true" /></>}>{(close) => <Search label={label} all={all} value={value} options={options} onPick={(v) => { onChange(v); close(); }} />}</Pop>;
+  return <Popover align="end" label={`${label}: ${value || all}`} className="ppl-pill" width={220} trigger={<><span>{value || all}</span><ChevronDown size={14} aria-hidden="true" /></>}>{(close) => <Search label={label} all={all} value={value} options={options} onPick={(v) => { onChange(v); close(); }} />}</Popover>;
 }
 function Search({ label, all, value, options, onPick }: { label: string; all: string; value: string; options: string[]; onPick: (v: string) => void }) {
   const [query, setQuery] = useState(''); const found = options.filter((o) => o.toLowerCase().includes(query.trim().toLowerCase()));

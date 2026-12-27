@@ -21,8 +21,12 @@ export function LibraryCard({ itemKey, name, art, href, open, tag, meta, title, 
     <p className="lc-meta">{meta}</p>{children}
   </li>;
 }
-export function ProjectCard({ project, ready, openable = true, ...rest }: { project: Project; ready?: boolean; openable?: boolean } & Omit<CardProps, 'itemKey' | 'name' | 'art' | 'href' | 'tag' | 'meta'> & { meta?: ReactNode }) {
+export function ProjectCard({ project, ready, openable = true, meta, ...rest }: { project: Project; ready?: boolean; openable?: boolean } & Omit<CardProps, 'itemKey' | 'name' | 'art' | 'href' | 'tag' | 'meta'> & { meta?: ReactNode }) {
   const wide = project.aspect === '16:9';
-  return <LibraryCard itemKey={project.id} name={project.title} href={openable ? `#/studio/${project.id}` : undefined} art={<span className={wide ? 'lc-fill' : 'lc-fit'}><SceneThumb project={project} cropped={wide} />{wide && project.aiLabel !== false ? <span className="lc-tag lc-ai">{AI_LABEL}</span> : null}</span>}
-    tag={ready === undefined ? null : ready ? 'Ready' : 'Draft'} meta={`Edited ${relativeTime(project.updatedAt)}`} {...rest} />;
+  // Keep the status and disclosure legible beside small thumbnails, clear of the captions.
+  const details = [ready === undefined ? null : ready ? 'Ready' : 'Draft', project.aiLabel !== false && AI_LABEL].filter(Boolean);
+  return <LibraryCard itemKey={project.id} name={project.title} href={openable ? `#/studio/${project.id}` : undefined}
+    art={<span className={wide ? 'lc-fill' : 'lc-fit'}><SceneThumb project={project} cropped /></span>}
+    meta={<>{details.length ? <span className="lc-details">{details.join(' · ')}</span> : null}{meta ?? 'Edited ' + relativeTime(project.updatedAt)}</>}
+    {...rest} />;
 }

@@ -2,7 +2,7 @@
 import type { Aspect, RunContext, VoiceChoice } from '@openheygen/contracts';
 import type { BoundProvider } from '@openheygen/studio-core';
 import { go } from '../../router.ts';
-import { chunkSentences, parseScript } from '../common/script-text.ts';
+import { storyboard, type Split } from '../common/storyboard.ts';
 
 export const STYLES = [
   { id: 'explainer', name: 'Explainer', guide: 'Clear hook, three concise points, friendly close.' },
@@ -20,14 +20,11 @@ export function handBrief(brief: Brief): void { waiting = brief; go('agent'); }
 export const waitingBrief = () => waiting;
 export function forgetBrief(): void { waiting = null; }
 
-export interface PlanRequest { text: string; style: (typeof STYLES)[number]['id']; seconds: number }
+export interface PlanRequest { text: string; split?: Split; style: (typeof STYLES)[number]['id']; seconds: number }
 /** With a script source the brief is written out as scenes. Without one its own words are only divided, and nothing is sent anywhere. */
-export async function planScenes({ text, style, seconds }: PlanRequest, source: BoundProvider | null, ctx: Omit<RunContext, 'credentials'>): Promise<string[]> {
+export async function planScenes({ text, style, seconds, split = 'auto' }: PlanRequest, source: BoundProvider | null, ctx: Omit<RunContext, 'credentials'>): Promise<string[]> {
   const brief = text.trim(); const writer = source?.adapter.script;
-  if (!writer) {
-    const parts = parseScript(brief); const divided = parts.length > 1 ? parts : chunkSentences(brief, 35);
-    return divided.length ? divided : [brief];
-  }
+  if (!writer) return storyboard(brief, split);
   const { name, guide } = STYLES.find((s) => s.id === style)!;
   const { scenes } = await writer.write({ instruction: `Style: ${name} (${guide})\nBrief:\n${brief}`, targetSeconds: seconds }, { credentials: source.credentials, ...ctx });
   const written = scenes.map((s) => s.trim()).filter(Boolean);

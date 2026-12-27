@@ -1,7 +1,8 @@
 import type { Aspect } from '@openheygen/contracts';
 import { Button, Modal, Notice } from '@openheygen/ui-theme';
 import { Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRoute } from '../router.ts';
 import { useApp } from '../services.tsx';
 import { StubButton } from '../stubs/ui.tsx';
 import { AvatarSelect } from './common/avatar-select.tsx';
@@ -19,6 +20,14 @@ const shapeName = (a: Aspect) => ASPECTS.find((x) => x.value === a)?.name ?? a;
 const TABS = ['All', 'My templates', ...TOPICS] as const;
 export default function Templates() {
   const [query, setQuery] = useState(''); const [shape, setShape] = useState<Aspect | null>(null); const [tab, setTab] = useState<(typeof TABS)[number]>('All'); const [chosen, setChosen] = useState<Template | null>(null);
+  const wanted = useRoute().query.get('template');
+  useEffect(() => {
+    setChosen(templates.find((t) => t.id === wanted) ?? null);
+  }, [wanted]);
+  const close = () => {
+    if (wanted) history.replaceState(history.state, '', '#/templates');
+    setChosen(null);
+  };
   const words = query.trim().toLowerCase();
   const shown = templates.filter((t) => (tab === 'All' || t.topic === tab) && (!shape || t.aspect === shape) && `${t.name} ${t.summary}`.toLowerCase().includes(words));
   return <Page title="Brand templates" className="pg-lib"><div className="tp">
@@ -27,7 +36,7 @@ export default function Templates() {
     <div className="tp-tabs" role="group" aria-label="Kind of template">{TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
     <ul className="tp-grid"><li><StubButton stub="create-template" className="tp-new"><i><Plus size={20} aria-hidden="true" /></i>Create template</StubButton></li>{shown.map((t) => <Card key={t.id} template={t} onOpen={() => setChosen(t)} />)}</ul>
     {shown.length ? null : <p className="muted" role="status">{tab === 'My templates' ? 'You have no templates of your own yet.' : 'No templates match. Try a different word or shape.'}</p>}</div>
-    <Modal title={chosen?.name ?? 'Template'} open={chosen !== null} onClose={() => setChosen(null)} width={820}>{chosen ? <Details template={chosen} /> : null}</Modal>
+    <Modal title={chosen?.name ?? 'Template'} open={chosen !== null} onClose={close} width={820}>{chosen ? <Details template={chosen} /> : null}</Modal>
   </Page>;
 }
 function Card({ template: t, onOpen }: { template: Template; onOpen: () => void }) {

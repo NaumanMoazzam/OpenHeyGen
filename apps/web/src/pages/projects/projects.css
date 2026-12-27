@@ -13,3 +13,7 @@
 @media (hover: none) { .pr-folder .pg-more { opacity: 1; } .pr-folder > a { padding-right: 26px; } }
 @media (max-width: 799px) { .pr { gap: 22px; } .pr-part, .pr-part.pr-first { gap: 14px; margin-bottom: 0; } .pr-part.pr-none { margin-bottom: 0; } .pr-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .pr-folder { height: 56px; gap: 8px; padding: 0 6px 0 11px; } .pr-folder:has(.pg-rename) { grid-column: 1 / -1; }
   .pr-bulk { padding-left: 12px; } .pr-bulk .btn span { display: none; } .pr-bulk .btn { padding: 0 11px; } }
+@media (max-width: 359px) {
+  .pr-head h2 { margin-right: 2px; }
+  .pr-head .btn { padding-inline: 10px; gap: 5px; }
+}

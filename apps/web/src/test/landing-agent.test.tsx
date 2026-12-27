@@ -52,14 +52,14 @@ const useWriter = () => { localStorage.setItem('ov.settings', JSON.stringify({ s
 
 test('the bare address is the public page, always light, and the app takes over with the chosen theme', async () => {
   localStorage.setItem('ov.settings', JSON.stringify({ theme: 'dark' })); await open('');
-  expect((await one('.hg-page h1')).textContent).toBe('If you can script it, you can make it'); expect(document.title).toMatch(/^OpenHeyGen: /);
-  expect(document.documentElement.dataset.theme).toBe('light'); expect(document.querySelector('.hg-logo svg')).not.toBeNull();
+  expect((await one('.site h1')).textContent).toBe('Turn your script into an avatar video'); expect(document.title).toMatch(/^OpenHeyGen: /);
+  expect(document.documentElement.dataset.theme).toBe('light'); expect(document.querySelector('.site-brand svg')).not.toBeNull();
   await act(async () => { location.hash = '#/home'; }); await one('.sh-app[data-page=home]'); await until('the dark theme', () => document.documentElement.dataset.theme === 'dark');
-  await act(async () => { location.hash = '#/'; }); await one('.hg-page'); expect(document.documentElement.dataset.theme).toBe('light'); expect(errors.mock.calls).toEqual([]);
+  await act(async () => { location.hash = '#/'; }); await one('.site'); expect(document.documentElement.dataset.theme).toBe('light'); expect(errors.mock.calls).toEqual([]);
 });
 
 test('every link of the public page leads to a page or a file that exists, and it says who it is not', async () => {
-  await open('#/'); await one('.hg-page'); const links = new Set<string>(); const pages = features.map((f) => f.page);
+  await open('#/'); await one('.site'); const links = new Set<string>(); const pages = features.map((f) => f.page);
   const collect = () => document.querySelectorAll('a[href]').forEach((a) => links.add(a.getAttribute('href')!));
   collect(); for (const menu of ['Platform', 'Use cases', 'Developers', 'Resources', 'Open menu']) { await press(menu); collect(); }
   for (const href of links) {
@@ -67,12 +67,15 @@ test('every link of the public page leads to a page or a file that exists, and i
     if (page) expect(pages, href).toContain(page); if (file) expect(existsSync(file), href).toBe(true); if (!href.startsWith('#')) expect(href).toMatch(/^https:\/\/github\.com\/imagine-art\/OpenHeyGen/);
   }
   expect(links.size).toBeGreaterThan(20); expect(document.querySelector('footer')!.textContent).toContain('Not affiliated with HeyGen');
-  for (const img of document.querySelectorAll('.hg-page img')) expect(existsSync(`apps/web/public/${img.getAttribute('src')}`), img.outerHTML).toBe(true);
+  for (const img of document.querySelectorAll('.site img')) expect(existsSync(`apps/web/public/${img.getAttribute('src')}`), img.outerHTML).toBe(true);
 });
 
 test('the prompt of the public page arrives at the agent, which divides it without a source and sends nothing', async () => {
-  await open('#/'); await type(await one('#hg-hero-prompt'), 'Welcome to the team.\n\nHere is your first day.');
-  await type(await until('the shape', () => [...document.querySelectorAll('.hg-composer select')][1]), '9:16'); await press('Plan my video');
+  await open('#/'); await type(await one('#video-script'), 'Welcome to the team.\n\nHere is your first day.');
+  await press('Aspect ratio: 16:9');
+  const portrait = await until('the portrait option', () => [...document.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')].find((option) => option.textContent?.startsWith('9:16')));
+  await act(async () => portrait.click());
+  await press('Plan my video');
   const brief = await one<HTMLTextAreaElement>('.ag-card textarea'); expect(brief.value).toBe('Welcome to the team.\n\nHere is your first day.'); expect(location.hash).toBe('#/agent');
   await press('Make the storyboard'); await one('.ag-plan'); expect(scripts()).toEqual(['Welcome to the team.', 'Here is your first day.']); expect(fake.asked).toEqual([]); expect(document.activeElement?.id).toBe('ag-plan');
   await press('Move scene 2 up'); await press('Add a scene'); await type(document.querySelectorAll('.ag-plan textarea')[2]!, 'See you soon.'); await press('Remove scene 2');
@@ -97,7 +100,7 @@ test('agent mode of the home page hands the idea and the choices to the agent', 
   localStorage.setItem('ov.settings', JSON.stringify({ sources: { voice: 'speaker' } })); sessionStorage.setItem('ov.keys.speaker', '{"apiKey":"k"}');
   const photo = await store.addAsset({ kind: 'image', name: 'p', blob: new Blob(['photo'], { type: 'image/png' }) }); await store.projects.put(createProject());
   await store.avatars.put({ id: 'a', name: 'Ada', photoAssetId: photo.id, consent: { basis: 'self', attestedAt: 1 }, createdAt: 1 });
-  await open('#/home'); await one('.hm-box'); await press('Mode: script'); const agent = await until('the agent mode', () => [...document.querySelectorAll<HTMLButtonElement>('.hm-row')].find((b) => b.textContent!.startsWith('Agent'))); await act(async () => agent.click());
+  await open('#/home'); await one('.hm-box'); await press('Mode: script'); const agent = await until('the agent mode', () => [...document.querySelectorAll<HTMLButtonElement>('.hm-box [role="menuitemradio"]')].find((b) => b.textContent!.startsWith('Agent'))); await act(async () => agent.click());
   await type(await one('.hm-box textarea'), 'Welcome our new people.'); await press('Send to the agent');
   expect((await one<HTMLTextAreaElement>('.ag-card textarea')).value).toBe('Welcome our new people.'); expect(location.hash).toBe('#/agent'); await until('the avatar', () => document.querySelector('.ag-part[aria-label="Avatar: Ada"]'));
 });

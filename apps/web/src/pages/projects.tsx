@@ -1,5 +1,5 @@
 import type { Aspect, Project } from '@openheygen/contracts';
-import { Button, EmptyState, IconButton, Notice } from '@openheygen/ui-theme';
+import { Button, EmptyState, IconButton, Notice, Popover } from '@openheygen/ui-theme';
 import { Clapperboard, Copy, FileDown, FileUp, Folder as FolderIcon, FolderInput, FolderPlus, Languages, LibraryBig, ListFilter, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { go, useRoute } from '../router.ts';
@@ -8,7 +8,6 @@ import { StubButton, useStub } from '../stubs/ui.tsx';
 import { CardMenu } from './common/card-menu.tsx';
 import { inItem, useKeepFocus } from './common/focus.ts';
 import { download, fileName, plural } from './common/format.ts';
-import { Pop } from './common/pop.tsx';
 import { ProjectCard } from './common/project-card.tsx';
 import { draftProject, duplicateProject, isReady, openNew, patchProjects } from './common/projects.ts';
 import { ASPECTS, Loading, Page, RenameForm, SearchBox, Select } from './common/ui.tsx';
@@ -97,9 +96,9 @@ function Library({ folderId }: { folderId: string | null }) {
 
   return <Page title={here?.name ?? 'Projects'} className="pg-lib pr" back={folderId ? { href: up ? `#/projects/${encodeURIComponent(up)}` : '#/projects', label: up ? 'Back to the folder above' : 'Back to all projects' } : undefined}
     beside={<><SearchBox label="Search projects and folders" value={query} onChange={setQuery} />
-      <Pop label={filters.length ? `Filters, ${filters.length} on` : 'Filters'} className="btn pr-filter" trigger={<><ListFilter size={16} aria-hidden="true" />Filters{filters.length ? <b>{filters.length}</b> : null}</>}>{() => <>
+      <Popover label={filters.length ? `Filters, ${filters.length} on` : 'Filters'} className="btn pr-filter" trigger={<><ListFilter size={16} aria-hidden="true" />Filters{filters.length ? <b>{filters.length}</b> : null}</>}>{() => <>
         <fieldset><legend>Status</legend>{filter('ready', 'Ready to export')}{filter('draft', 'Draft')}</fieldset><fieldset><legend>Video shape</legend>{ASPECTS.map((a) => filter(a.value, a.name))}</fieldset>
-        <Button block variant="quiet" disabled={!filters.length} onClick={() => setFilters([])}>Clear filters</Button></>}</Pop>
+        <Button block variant="quiet" disabled={!filters.length} onClick={() => setFilters([])}>Clear filters</Button></>}</Popover>
       <Select label="Sort by" value={sort} onChange={(v) => setSort(v as Sort)}><option value="created">Newest</option><option value="edited">Last edited</option><option value="title">Name</option></Select></>}>
     {task.error ? <Notice tone="danger">{task.error}</Notice> : null}
     {unconfirmed.length ? <Notice tone="warn">The imported file has {plural(unconfirmed.length, 'avatar')} ({unconfirmed.join(', ')}). Confirm that you may use {unconfirmed.length === 1 ? 'this photo' : 'these photos'} before animating. <a href="#/avatars">Go to avatars</a></Notice> : null}

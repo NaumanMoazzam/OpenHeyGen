@@ -7,28 +7,90 @@ import { openNew } from '../common/projects.ts';
 import { SetupNotice, useVoices, voiceChoice } from '../common/sources.tsx';
 import { Loading } from '../common/ui.tsx';
 import type { useTask } from '../common/use-task.ts';
-import { translatedCopy } from './copy.ts';
+import { reviewedCopy, type TranslationLine } from './copy.ts';
 
-export interface Result { language: string; /** By scene id. */ texts: Record<string, string> }
-/** Every language is checked on its own and gets its own voice. Nothing is saved before the last button. */
-export function Review({ ref, project, results, onEdit, task }: { ref: Ref<HTMLElement>; project: Project; results: Result[]; onEdit: (r: Result) => void; task: ReturnType<typeof useTask> }) {
-  const { store, toast } = useApp(); const { voices, source, loading, error } = useVoices(); const [open, setOpen] = useState(results[0]!.language); const [picked, setPicked] = useState<Record<string, string>>({});
-  const now = results.find((r) => r.language === open) ?? results[0]!; const voiceId = picked[now.language] ?? '';
-  const voiceFor = (language: string): VoiceChoice | null => { const v = voices?.find((x) => x.id === picked[language]); return v && source ? voiceChoice(source.adapter.manifest.id, v) : null; };
-  const create = () => task.run(async () => {
-    const copies = results.map((r) => translatedCopy(project, r.language, r.texts, voiceFor(r.language)));
-    if (copies.length === 1) return openNew(store, copies[0]!);
-    for (const c of copies) await store.projects.put(c);
-    toast(`Made ${copies.length} translated copies`); go(project.folderId ? `projects/${encodeURIComponent(project.folderId)}` : 'projects');
+export interface Result { language: string; texts: string[] }
+
+interface ReviewProps {
+  ref: Ref<HTMLElement>;
+  project: Project;
+  lines: TranslationLine[];
+  results: Result[];
+  onEdit: (result: Result) => void;
+  onSaved: (languages: string[]) => void;
+  task: ReturnType<typeof useTask>;
+}
+
+/** Review each language separately, then create independent projects with new scene IDs. */
+export function Review({ ref, project, lines, results, onEdit, onSaved, task }: ReviewProps) {
+  const { store, toast } = useApp();
+  const { voices, source, loading, error } = useVoices();
+  const [open, setOpen] = useState(results[0]!.language);
+  const [picked, setPicked] = useState(new Map<string, string>());
+  const now = results.find((r) => r.language === open) ?? results[0]!;
+  const voiceId = picked.get(now.language) ?? '';
+  const incomplete = results.filter((r) => r.texts.some((s) => !s.trim()));
+  const voiceFor = (language: string): VoiceChoice | null => {
+    const voice = voices?.find((v) => v.id === picked.get(language));
+    return voice && source ? voiceChoice(source.adapter.manifest.id, voice) : null;
+  };
+  const create = () => task.run(async ({ signal }) => {
+    const current = await store.projects.get(project.id);
+    if (!current || current.trashedAt || current.updatedAt !== project.updatedAt) {
+      throw new Error('The original project changed. Reload this page to check it before creating a copy.');
+    }
+    const copies = results.map((r) => reviewedCopy(current, r.language, lines, r.texts, voiceFor(r.language)));
+    if (signal.aborted) return;
+    if (copies.length === 1) {
+      await openNew(store, copies[0]!);
+      onSaved([results[0]!.language]);
+      return;
+    }
+    const saved: string[] = [];
+    try {
+      for (const [index, copy] of copies.entries()) {
+        if (signal.aborted) return;
+        await store.projects.put(copy);
+        saved.push(results[index]!.language);
+      }
+    } finally {
+      // Retrying a partial save must not create a second copy of the languages already saved.
+      if (saved.length) onSaved(saved);
+    }
+    toast(`Made ${copies.length} translated copies`);
+    go(project.folderId ? `projects/${encodeURIComponent(project.folderId)}` : 'projects');
   });
-  return <section ref={ref} className="tr-review pg-stack" tabIndex={-1} aria-label="Check the translation"><h2>Check the translation</h2>
-    {results.length > 1 ? <div className="tr-pills" role="group" aria-label="Language to check">{results.map((r) => <button key={r.language} type="button" aria-pressed={r === now} onClick={() => setOpen(r.language)}>{r.language}</button>)}</div> : null}
-    <ol className="pg-proof">{project.scenes.map((s, i) => s.id in now.texts ? <li key={s.id} className="card"><div><h3>Scene {i + 1}, original</h3><p>{s.script}</p></div>
-      <Field label={`Scene ${i + 1}, ${now.language}`}><textarea className="input" dir="auto" value={now.texts[s.id]} onChange={(e) => onEdit({ ...now, texts: { ...now.texts, [s.id]: e.target.value } })} /></Field></li> : null)}</ol>
-    <div className="card pg-panel"><Field label={`Voice for the ${now.language} project`} help={`Pick a voice that speaks ${now.language}. You can change it later in the studio.`}>
-      <select className="input" value={voiceId} onChange={(e) => setPicked({ ...picked, [now.language]: e.target.value })}><option value="">Keep the current voices</option>{voices?.map((v) => <option key={v.id} value={v.id}>{[v.name, v.language].filter(Boolean).join(', ')}</option>)}</select></Field>
-      {loading ? <Loading label="Getting the voice list" /> : null}{error ? <Notice tone="danger">{error}</Notice> : null}<SetupNotice stage="voice" purpose="Choosing a new voice" />
-      <p className="small muted">The copy starts without voice and animation, so you generate those again. Uploaded recordings are removed because they are in the original language. On-screen text is copied unchanged.</p>
-      <div className="pg-row"><Button variant="primary" disabled={task.busy} onClick={() => void create()}>{results.length > 1 ? `Create ${results.length} translated copies` : 'Create translated copy'}</Button></div></div>
+  return <section inert={task.busy} ref={ref} className="tr-review pg-stack" tabIndex={-1} aria-label="Check the translation"><h2>Check the translation</h2>
+    {results.length > 1 ? <div className="tr-pills" role="group" aria-label="Language to check">
+      {results.map((r) => <button key={r.language} type="button" aria-pressed={r === now} onClick={() => setOpen(r.language)}>{r.language}</button>)}
+    </div> : null}
+    <ol className="pg-proof">{lines.map((line, i) => {
+      const label = `Scene ${line.scene + 1}` + (line.layer === undefined ? '' : `, ${line.name}`);
+      return <li key={i} className="card">
+        <div><h3>{label}, original</h3><p dir="auto">{line.text}</p></div>
+        <Field label={`${label}, ${now.language}`}>
+          <textarea className="input" dir="auto" value={now.texts[i]}
+            onChange={(e) => onEdit({ ...now, texts: now.texts.with(i, e.target.value) })} />
+        </Field>
+      </li>;
+    })}</ol>
+    <div className="card pg-panel">
+      <Field label={`Voice for the ${now.language} project`} help={`Pick a voice that speaks ${now.language}. You can change it later in the studio.`}>
+        <select className="input" value={voiceId} onChange={(e) => setPicked(new Map(picked).set(now.language, e.target.value))}>
+          <option value="">Keep the current voices</option>
+          {voices?.map((v) => <option key={v.id} value={v.id}>{[v.name, v.language].filter(Boolean).join(', ')}</option>)}
+        </select>
+      </Field>
+      {loading ? <Loading label="Getting the voice list" /> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <SetupNotice stage="voice" purpose="Choosing a new voice" />
+      <p className="small muted">The copy keeps the layout. Add a new recording or generate the voice and animation again.</p>
+      {incomplete.length ? <p className="small" role="status">Finish the text for {incomplete.map((r) => r.language).join(', ')} to create a copy.</p> : null}
+      <div className="pg-row">
+        <Button variant="primary" disabled={task.busy || !!incomplete.length} onClick={() => void create()}>
+          {results.length > 1 ? `Create ${results.length} translated copies` : 'Create translated copy'}
+        </Button>
+      </div>
+    </div>
   </section>;
 }

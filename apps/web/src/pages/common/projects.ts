@@ -1,5 +1,5 @@
 import type { Aspect, Project, Scene, VoiceChoice } from '@openheygen/contracts';
-import { createProject, createScene, takeResolution, type StudioStore } from '@openheygen/studio-core';
+import { createProject, createScene, hasConsent, takeResolution, type StudioStore } from '@openheygen/studio-core';
 import { go } from '../../router.ts';
 import type { Settings } from '../../settings.ts';
 
@@ -7,9 +7,16 @@ export interface Draft { title?: string; aspect?: Aspect; scripts?: string[]; av
 export function draftProject({ title = 'Untitled video', aspect = '16:9', scripts = [], avatarId = null, voice = null }: Draft): Project {
   return { ...createProject(aspect, title), scenes: (scripts.length ? scripts : ['']).map((script) => ({ ...createScene(), script, avatarId, voice })) };
 }
-export async function openNew(store: StudioStore, project: Project): Promise<void> {
+/** A presenter saved in a draft can be deleted or lose permission in another tab. */
+export async function openDraft(store: StudioStore, draft: Draft, start?: 'audio' | 'captions'): Promise<void> {
+  const avatar = draft.avatarId && await store.avatars.get(draft.avatarId);
+  const avatarId = avatar && hasConsent(avatar) ? avatar.id : null;
+  await openNew(store, draftProject({ ...draft, avatarId }), start);
+}
+
+export async function openNew(store: StudioStore, project: Project, start?: 'audio' | 'captions'): Promise<void> {
   await store.projects.put(project);
-  go(`studio/${project.id}`);
+  go('studio/' + project.id + (start ? '?start=' + start : ''));
 }
 export function duplicateProject(project: Project): Project {
   if (project.trashedAt) throw new Error('This project is in the trash. Restore it first, then duplicate it.');

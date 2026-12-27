@@ -1,13 +1,13 @@
+import { Popover } from '@openheygen/ui-theme';
 import { ChevronDown, Search } from 'lucide-react';
 import { useState } from 'react';
 import { LANGUAGES } from '../common/languages.ts';
 import { line } from '../common/local.ts';
-import { Pop } from '../common/pop.tsx';
 
 /** Several languages at once. One that is not in the list can be typed. */
 export function LanguagePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const text = value.length ? value.join(', ') : 'Choose languages';
-  return <Pop label={`Translate to: ${text}`} className="tr-field" width={404} trigger={<><span>{text}</span><ChevronDown size={16} aria-hidden="true" /></>}>{() => <List value={value} onChange={onChange} />}</Pop>;
+  return <Popover label={`Translate to: ${text}`} className="tr-field" width={404} trigger={<><span>{text}</span><ChevronDown size={16} aria-hidden="true" /></>}>{() => <List value={value} onChange={onChange} />}</Popover>;
 }
 function List({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const [query, setQuery] = useState(''); const typed = line(query, 60); const words = typed.toLowerCase();

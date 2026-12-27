@@ -1,5 +1,5 @@
 import type { Avatar } from '@openheygen/contracts';
-import { Chip, EmptyState, Modal, Notice } from '@openheygen/ui-theme';
+import { Chip, EmptyState, Modal, Notice, Popover } from '@openheygen/ui-theme';
 import { ArrowLeft, Clapperboard, ImagePlus, Pencil, Plus, ScanFace, Shirt, ShieldCheck, Sparkles, Trash2, Video } from 'lucide-react';
 import { useState } from 'react';
 import { go, useRoute } from '../router.ts';
@@ -9,7 +9,6 @@ import { Confirm, Photo } from './avatars/confirm.tsx';
 import { BASIS } from './avatars/consent.tsx';
 import { CreateAvatar, type FirstVideo } from './avatars/create-avatar.tsx';
 import { Guide } from './avatars/guide.tsx';
-import { Pop } from './avatars/pop.tsx';
 import { PillTabs, Sheet, useTitle } from './avatars/sheet.tsx';
 import { CardMenu } from './common/card-menu.tsx';
 import { plural } from './common/format.ts';
@@ -45,9 +44,9 @@ function List({ avatars, onStart, offerUndo }: { avatars: Avatar[]; onStart: (a:
   return <Sheet title="Avatars" intro="Choose an avatar to start a new video with it.">
     <div className="ppl-bar"><PillTabs label="Show" value={tab} onChange={setTab} options={[{ value: 'mine', label: 'My avatars' }, { value: 'how', label: 'How it works' }]} />
       {tab === 'mine' ? <SearchBox label="Search avatars" value={query} onChange={setQuery} /> : null}
-      <Pop label="New avatar" className="ppl-pill" trigger={<><Plus size={16} aria-hidden="true" />New avatar</>}>{() => <div className="ppl-menu">
+      <Popover align="end" label="New avatar" className="ppl-pill" trigger={<><Plus size={16} aria-hidden="true" />New avatar</>}>{() => <div className="ppl-menu">
         <a href="#/avatars?new=1"><ImagePlus size={18} aria-hidden="true" />Upload a photo</a><a href="#/avatars?new=generate"><Sparkles size={18} aria-hidden="true" />Generate a person</a>
-        <StubButton stub="avatar-from-video"><Video size={18} aria-hidden="true" />Learn from a video</StubButton></div>}</Pop></div>
+        <StubButton stub="avatar-from-video"><Video size={18} aria-hidden="true" />Learn from a video</StubButton></div>}</Popover></div>
     {task.error ? <Notice tone="danger">{task.error}</Notice> : null}
     {tab === 'how' ? <Guide /> : <ul className="ppl-grid">{text ? null : <li className="ppl-new"><a href="#/avatars?new=1"><i><Plus size={24} aria-hidden="true" /></i><span>Add an avatar</span></a></li>}
       {text && !shown.length ? <li className="ppl-fill"><EmptyState icon={<ScanFace />} title="No avatars match">Try another name.</EmptyState></li> : shown.map((a) => { const confirmed = Boolean(a.consent.attestedAt); return <li key={a.id} data-key={a.id} className="ppl-card">
