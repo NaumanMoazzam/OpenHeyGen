@@ -54,3 +54,5 @@ export function Modal({ title, open, onClose, children, width, bare }: { title: 
     {open ? bare ? <><IconButton label="Close" className="modal-close" onClick={onClose}><X size={18} /></IconButton>{children}</>
       : <><div className="modal-head"><h2>{title}</h2><IconButton label="Close" onClick={onClose}><X size={18} /></IconButton></div><div className="modal-body">{children}</div></> : null}</dialog>;
 }
+
+export { Popover, MenuItem } from './popover.tsx';
