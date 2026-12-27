@@ -2,8 +2,8 @@ import { ProviderError, type Progress, type RunContext } from '@openheygen/contr
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type TaskContext = Required<Pick<RunContext, 'signal' | 'onProgress'>>;
-interface TaskState { busy: boolean; error: string | null; progress: Progress | null }
-const IDLE: TaskState = { busy: false, error: null, progress: null };
+interface TaskState { busy: boolean; error: string | null; progress: Progress | null; /** What cancelling could not undo, such as a charge. */ warning: string | null }
+const IDLE: TaskState = { busy: false, error: null, progress: null, warning: null };
 
 export function messageOf(error: unknown): string {
   if (error instanceof ProviderError || error instanceof Error) return error.message || 'Something went wrong. Try again.';
@@ -20,11 +20,12 @@ export function useTask() {
     const update = (next: TaskState) => { if (current.current === job && !job.signal.aborted) setState(next); };
     setState({ ...IDLE, busy: true });
     try {
-      const result = await work({ signal: job.signal, onProgress: (progress) => update({ busy: true, error: null, progress }) });
+      const result = await work({ signal: job.signal, onProgress: (progress) => update({ ...IDLE, busy: true, progress }) });
       if (job.signal.aborted) return undefined;
       update(IDLE);
       return result;
     } catch (e) {
+      if (job.signal.aborted && current.current === job && e instanceof ProviderError && /charge/.test(e.message)) setState({ ...IDLE, warning: e.message });
       update({ ...IDLE, error: messageOf(e) });
       return undefined;
     }

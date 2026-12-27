@@ -6,3 +6,6 @@ dist
 !.env.example
 coverage
 plugins.local
+
+# Local preview settings
+.claude/

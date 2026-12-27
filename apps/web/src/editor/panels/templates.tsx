@@ -1,78 +1,40 @@
-/** Apply a template layout to the current scene or insert template scenes into the project. */
-import type { SceneElement } from '@openheygen/contracts';
-import { createScene } from '@openheygen/studio-core';
-import { Button, Segmented } from '@openheygen/ui-theme';
-import { useState } from 'react';
+import type { Project } from '@openheygen/contracts';
+import { createScene, type FrameImages } from '@openheygen/studio-core';
+import { Button } from '@openheygen/ui-theme';
+import { Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { templates, type Template } from '../../pages/templates-data.ts';
+import { projectFromTemplate } from '../../pages/templates/build.ts';
 import { plural } from '../../pages/common/format.ts';
-import { templates, type Template, type TemplateElement } from '../../pages/templates-data.ts';
+import { ASPECTS, SearchBox } from '../../pages/common/ui.tsx';
 import { useApp } from '../../services.tsx';
-import { Section } from '../controls.tsx';
 import { useEditor } from '../context.tsx';
+import { Thumb } from '../frames.tsx';
 
-const buildElements = (list: TemplateElement[]): SceneElement[] =>
-  list.map((e) => ({ from: 0, ...e, to: 1, id: crypto.randomUUID() }) as SceneElement);
-
+const NO_IMAGES: FrameImages = { get: () => undefined };
 export default function TemplatesPanel() {
-  const { toast } = useApp();
-  const { state, project, scene } = useEditor();
-  const [scope, setScope] = useState<'matching' | 'all'>('matching');
-
-  const shown = templates.filter((t) => scope === 'all' || t.aspect === project.aspect);
-
-  const applyFirstLayout = (t: Template) => {
-    const first = t.scenes[0];
-    if (!first) return;
-    state.updateScene(scene.id, (s) => ({
-      ...s,
-      background: { kind: 'color', color: first.background },
-      layout: { ...first.layout },
-      elements: buildElements(first.elements),
-      ...(s.script.trim() ? {} : { script: first.script }),
-    }));
-    toast(`Applied "${t.name}" layout to this scene.`);
+  const { project, state, scene } = useEditor(); const { toast } = useApp(); const [query, setQuery] = useState(''); const q = query.trim().toLowerCase();
+  // A layout made for another shape would stretch, so only matching ones are offered.
+  const fitting = templates.filter((t) => t.aspect === project.aspect); const shown = fitting.filter((t) => `${t.name} ${t.summary}`.toLowerCase().includes(q)); const shape = ASPECTS.find((a) => a.value === project.aspect)!.name;
+  const insert = (t: Template) => {
+    const added = projectFromTemplate(t).scenes.map((s) => ({ ...createScene(s), avatarId: scene.avatarId, voice: scene.voice }));
+    state.update((p) => { const at = p.scenes.findIndex((s) => s.id === scene.id) + 1; return { ...p, scenes: [...p.scenes.slice(0, at), ...added, ...p.scenes.slice(at)] }; });
+    state.select(added[0]!.id); toast(`${plural(added.length, 'scene')} added after the selected one.`);
   };
-
-  const insertAllScenes = (t: Template) => {
-    const added = t.scenes.map((ts) => ({
-      ...createScene(),
-      script: ts.script,
-      avatarId: scene.avatarId,
-      voice: scene.voice ? { ...scene.voice } : null,
-      background: { kind: 'color' as const, color: ts.background },
-      layout: { ...ts.layout },
-      elements: buildElements(ts.elements),
-    }));
-    state.update((p) => {
-      const at = p.scenes.findIndex((s) => s.id === scene.id) + 1;
-      return { ...p, scenes: [...p.scenes.slice(0, at), ...added, ...p.scenes.slice(at)] };
-    });
-    if (added[0]) state.select(added[0].id);
-    toast(`Inserted ${plural(added.length, 'scene')} (${t.name}).`);
+  return <><SearchBox label="Search templates" value={query} onChange={setQuery} />
+    <h3 className="ed-group">{shape} ({shown.reduce((n, t) => n + t.scenes.length, 0)})</h3>
+    {shown.length ? <div className="ed-grid2">{shown.map((t) => <Layouts key={t.id} template={t} />)}</div> : <p className="small muted">{fitting.length ? 'No templates match. Try another word.' : `No templates for ${project.aspect} video yet.`}</p>}
+    <p className="small muted">A template changes the background, avatar position, text and shapes of the selected scene. Your script, avatar and voice stay.</p>
+    {shown.length ? <><h3 className="ed-group">Add all scenes</h3><div className="ed-stack">{shown.map((t) => <Button key={t.id} block onClick={() => insert(t)}><Plus size={15} aria-hidden="true" />{t.name} ({plural(t.scenes.length, 'scene')})</Button>)}
+      <p className="small muted">They go after the selected scene, with their example script and your avatar and voice.</p></div></> : null}</>;
+}
+function Layouts({ template }: { template: Template }) {
+  const { state, scene } = useEditor(); const { toast } = useApp();
+  const built = useMemo<Project>(() => { const p = projectFromTemplate(template); return { ...p, captions: { ...p.captions, enabled: false } }; }, [template]);
+  const apply = (i: number) => {
+    const { background, layout, elements } = built.scenes[i]!;
+    state.updateScene(scene.id, { background, layout, elements: elements.map((e) => ({ ...e, id: crypto.randomUUID() })) });
+    toast('Layout applied. Use undo to go back.');
   };
-
-  return <Section title="Layouts">
-    <Segmented label="Template shapes" value={scope} onChange={setScope} options={[
-      { value: 'matching', label: `${project.aspect} layouts` },
-      { value: 'all', label: 'All shapes' },
-    ]} />
-    <ul className="ed-templates">
-      {shown.map((t) => {
-        const colors = [...new Set(t.scenes.flatMap((s) => [s.background, ...s.elements.map((e) => e.color)]))].slice(0, 4);
-        return <li key={t.id} className="ed-template-card">
-          <div className="ed-row ed-between">
-            <b>{t.name}</b>
-            <span className="small muted">{t.aspect} · {plural(t.scenes.length, 'scene')}</span>
-          </div>
-          <p className="small muted">{t.summary}</p>
-          <div className="ed-template-swatches" aria-hidden="true">
-            {colors.map((c) => <i key={c} style={{ background: c }} />)}
-          </div>
-          <div className="ed-grid-2">
-            <Button onClick={() => applyFirstLayout(t)}>Style this scene</Button>
-            <Button onClick={() => insertAllScenes(t)}>Insert {plural(t.scenes.length, 'scene')}</Button>
-          </div>
-        </li>;
-      })}
-    </ul>
-  </Section>;
+  return <>{built.scenes.map((s, i) => <button key={s.id} type="button" className="ed-layout" aria-label={`Apply ${template.name}, layout ${i + 1}`} onClick={() => apply(i)}><Thumb project={built} index={i} images={NO_IMAGES} /><span>{template.name} {i + 1}</span></button>)}</>;
 }

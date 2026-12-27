@@ -1,0 +1,3 @@
+/* The same outer frame as the other library pages: title 36/40 and one 992 wide column. */
+.sh-app[data-page='settings'] .pg { --page-max: 992px; } [data-page='settings'] .pg-head h1 { font-size: 36px; line-height: 40px; font-weight: 800; }
+@media (max-width: 799px) { [data-page='settings'] .pg-head h1 { font-size: 24px; line-height: 36px; } }

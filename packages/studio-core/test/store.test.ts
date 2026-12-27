@@ -35,6 +35,17 @@ test('a database upgrade keeps data, and the older tab reconnects or fails clear
   await expect(old.projects.list()).rejects.toThrow();
 });
 
+test('permission for a recording from the first release moves to the recording', async () => {
+  const v1: DbMigration = (db) => { for (const n of ['projects', 'avatars', 'assets', 'brandKits', 'exports']) db.createObjectStore(n, { keyPath: 'id' }); };
+  const old = await openStore('consent', [v1]); const blob = new Blob(['abc'], { type: 'audio/wav' });
+  const [asked, unasked] = [await old.addAsset({ kind: 'audio', name: 'a', blob }), await old.addAsset({ kind: 'audio', name: 'b', blob })];
+  const scene = (audioAssetId: string, attestedAt: number) => ({ ...createScene(), audioAssetId, audioConsent: { basis: 'self', attestedAt } });
+  await old.projects.put({ ...createProject(), scenes: [scene(asked.id, 5), scene(unasked.id, 0), scene('gone', 5)] });
+  const next = await openStore('consent');
+  expect((await next.assets.get(asked.id))).toMatchObject({ name: 'a', consent: { basis: 'self', attestedAt: 5 } }); expect(await (await next.assets.get(asked.id))!.blob.text()).toBe('abc');
+  expect((await next.assets.get(unasked.id))!.consent).toBeUndefined(); expect(await next.projects.list()).toHaveLength(1);
+});
+
 test('one unreadable project does not hide the others', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const store = await openStore('future');
@@ -48,6 +59,23 @@ test('project migrations run in order', () => {
   const steps = { 1: (d: Record<string, unknown>) => ({ ...d, a: 1 }), 2: (d: Record<string, unknown>) => ({ ...d, b: d.a }) };
   expect(migrateProject({ schemaVersion: 1 }, steps, 3)).toEqual({ schemaVersion: 3, a: 1, b: 1 });
   expect(() => migrateProject({ schemaVersion: 0 })).toThrow(/cannot read/);
+});
+
+test('notes are cleaned when a project is opened, and are not part of a scene', async () => {
+  const project = createProject(); const sceneId = project.scenes[0]!.id; const good = { id: 'n', sceneId, text: 'Check the date', createdAt: 5, done: false };
+  expect('notes' in migrateProject(project)).toBe(false);
+  const bad = [null, 7, 'x', { ...good, id: '' }, { ...good, id: 'other', sceneId: 'gone' }, { ...good, id: 'blank', text: ' ' }, { ...good, text: 'same id' }];
+  expect(migrateProject({ ...project, notes: [good, ...bad] }).notes).toEqual([good]);
+  expect(migrateProject({ ...project, notes: 'all of them' }).notes).toEqual([]);
+  expect(migrateProject({ ...project, notes: [{ ...good, text: 'x'.repeat(9000), createdAt: Infinity, done: 'yes', extra: 1 }] }).notes).toEqual([{ ...good, text: 'x'.repeat(2000), createdAt: 0 }]);
+  const store = await openStore('notes'); await store.projects.put({ ...project, notes: [good] }); expect((await store.projects.get(project.id))?.notes).toEqual([good]);
+});
+
+test('a damaged folder or trash mark is dropped when a project is opened', () => {
+  const project = createProject();
+  expect(migrateProject({ ...project, folderId: 'f', trashedAt: 7 })).toMatchObject({ folderId: 'f', trashedAt: 7 });
+  for (const bad of ['', 5, {}, null]) expect(migrateProject({ ...project, folderId: bad }).folderId).toBeUndefined();
+  for (const bad of [0, -1, NaN, '7', true, null]) expect(migrateProject({ ...project, trashedAt: bad }).trashedAt).toBeUndefined();
 });
 
 test('copying a scene gives new ids and shares nothing', () => {

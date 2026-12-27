@@ -22,9 +22,10 @@ export function Connection({ provider }: { provider: ProviderAdapter }) {
   return <div className="pg-stack">
     {fields.map((f) => <CredentialInput key={f.key} field={f} value={values[f.key] ?? ''} onChange={(v) => change({ ...values, [f.key]: v.trim() })} />)}
     {fields.length ? <label className="pg-choice"><input type="checkbox" role="switch" checked={remember} onChange={(e) => change(values, e.target.checked)} /><span>Remember on this device
-      <small className="muted">{remember ? `Saved in this browser until you delete it. Anyone using this browser, and any other page on ${location.host}, could read it.` : 'Off: this is forgotten when you close the tab.'}</small></span></label> : null}
+      <small className="muted">{remember ? `Saved in this browser until you delete it. Anyone using this browser, and any other page on ${location.host}, could read it.` : 'Off: this lasts until you close the tab. If your browser reopens closed tabs, it can come back with them.'}</small></span></label> : null}
     <div className="pg-row"><Button onClick={test} disabled={task.busy || missing.length > 0}>{task.busy ? 'Testing...' : 'Test connection'}</Button>
       {keyUrl ? <a href={keyUrl} target="_blank" rel="noopener noreferrer">Get a key</a> : null}{docsUrl ? <a href={docsUrl} target="_blank" rel="noopener noreferrer">Read the guide</a> : null}
+      {Object.values(values).some(Boolean) ? <Button variant="quiet" onClick={() => change({}, false)}>Forget what I entered</Button> : null}
       {missing.length ? <span className="small muted">Fill in {missing.map((f) => f.label.toLowerCase()).join(' and ')} first.</span> : null}</div>
     <div aria-live="polite">{result ? <Notice tone={result.ok ? 'info' : 'danger'} icon={result.ok ? <CircleCheck size={17} className="pg-ok" /> : <CircleX size={17} />}>{result.message}</Notice> : task.error ? <Notice tone="danger" icon={<CircleX size={17} />}>{task.error}</Notice> : null}</div>
   </div>;

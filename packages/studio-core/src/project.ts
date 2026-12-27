@@ -1,4 +1,4 @@
-import { PROJECT_SCHEMA_VERSION, type Avatar, type Consent, type Project, type Scene } from '@openheygen/contracts';
+import { PROJECT_SCHEMA_VERSION, readNotes, type Asset, type Avatar, type Consent, type Project, type Scene } from '@openheygen/contracts';
 import type { SceneProblem } from './api.ts';
 
 const newId = () => crypto.randomUUID();
@@ -7,7 +7,7 @@ export function createProject(aspect: Project['aspect'] = '16:9', title = 'Untit
   const now = Date.now();
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION, id: newId(), title, aspect, scenes: [createScene()],
-    captions: { enabled: true, styleId: 'plain', y: 0.86 }, music: null, aiLabel: true, brandKitId: null, createdAt: now, updatedAt: now,
+    captions: { enabled: true, styleId: 'plain', y: 0.86 }, music: null, brandKitId: null, createdAt: now, updatedAt: now,
   };
 }
 
@@ -18,8 +18,8 @@ export function createScene(from?: Scene): Scene {
     return { ...copy, id: newId(), elements: copy.elements.map((e) => ({ ...e, id: newId() })) };
   }
   return {
-    id: newId(), script: '', avatarId: null, voice: null, audioAssetId: null, audioConsent: null, motionPrompt: '',
-    background: { kind: 'color', color: '#f4f6fa' }, layout: { mode: 'full', radius: 0, x: 0.5, y: 0.5, scale: 1 }, elements: [], take: null,
+    id: newId(), script: '', avatarId: null, voice: null, audioAssetId: null, motionPrompt: '',
+    background: { kind: 'color', color: '#eceef1' }, layout: { mode: 'full', radius: 0, x: 0.5, y: 0.5, scale: 1 }, elements: [], take: null,
   };
 }
 
@@ -36,28 +36,28 @@ export function migrateProject(raw: unknown, steps = PROJECT_MIGRATIONS, target:
     if (!step) throw new Error('This project was saved in a format this version cannot read.');
     doc = { ...step(doc), schemaVersion: version + 1 };
   }
-  return doc as unknown as Project;
+  const { folderId, trashedAt, ...rest } = doc;
+  // Anything unclear here must not hide a project: without a folder it shows at the top, and without a date it is not in the trash.
+  const project = { ...rest, ...(typeof folderId === 'string' && folderId ? { folderId } : {}), ...(typeof trashedAt === 'number' && trashedAt > 0 ? { trashedAt } : {}) } as unknown as Project;
+  return 'notes' in doc ? { ...project, notes: readNotes(doc.notes, new Set((Array.isArray(project.scenes) ? project.scenes : []).map((s) => s.id))) } : project;
 }
 
-export function hasValidConsent(c: Consent | null | undefined): boolean {
+/** True when someone here confirmed that this face or recorded voice may be used. */
+export function hasConsent({ consent: c }: { consent?: Consent }): boolean {
   return !!c && ['self', 'permission', 'synthetic'].includes(c.basis) && c.attestedAt > 0;
 }
 
-export function hasConsent(avatar: Avatar): boolean {
-  return hasValidConsent(avatar.consent as Avatar['consent'] | undefined);
-}
-
 /** Everything the user must fix in the scene itself. Missing providers are checked when generating. */
-export function sceneProblems(scene: Scene, avatars: Avatar[]): SceneProblem[] {
+export function sceneProblems(scene: Scene, avatars: Avatar[], assets?: Asset[]): SceneProblem[] {
   const problems: SceneProblem[] = [];
   const avatar = avatars.find((a) => a.id === scene.avatarId);
   if (!avatar) problems.push({ code: 'no-avatar', message: scene.avatarId ? 'This avatar was deleted. Choose another one.' : 'Choose an avatar for this scene.' });
   else if (!hasConsent(avatar)) problems.push({ code: 'no-consent', message: `Confirm you have permission to use the photo of ${avatar.name}.` });
-  if (scene.audioAssetId) {
-    if (!hasValidConsent(scene.audioConsent)) problems.push({ code: 'no-audio-consent', message: 'Confirm you have permission to use this recording.' });
-  } else {
+  const recording = scene.audioAssetId ? assets?.find((a) => a.id === scene.audioAssetId) : undefined;
+  if (recording && !hasConsent(recording)) problems.push({ code: 'no-recording-consent', message: 'Confirm whose voice is in the recording, and that you may use it.' });
+  if (!scene.audioAssetId) {
     if (!scene.script.trim()) problems.push({ code: 'no-script', message: 'Write a script or upload a recording.' });
-    if (!scene.voice) problems.push({ code: 'no-voice', message: 'Choose a voice for this scene.' });
+    if (!scene.voice) problems.push({ code: 'no-voice', message: 'Choose a voice, or upload a recording.' });
   }
   return problems;
 }

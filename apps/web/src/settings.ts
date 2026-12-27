@@ -10,9 +10,15 @@ const SETTINGS = 'ov.settings'; const KEYS = 'ov.keys.';
 const defaults: Settings = { sources: { 'talking-photo': 'still-photo' }, resolution: '720p', theme: 'light' };
 
 export function loadSettings(): Settings {
-  try { const s = JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>; return { ...defaults, ...s, sources: { ...defaults.sources, ...s.sources } }; } catch { return defaults; }
+  try {
+    const { ownTheme, ...s } = JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings> & { ownTheme?: boolean };
+    // 'system' was the default once, so without the mark nobody chose it.
+    if (s.theme === 'system' && !ownTheme) s.theme = defaults.theme;
+    return { ...defaults, ...s, sources: { ...defaults.sources, ...s.sources } };
+  } catch { return defaults; }
 }
-export function saveSettings(s: Settings): void { localStorage.setItem(SETTINGS, JSON.stringify(s)); }
+/** Loading turns an unmarked 'system' into light, so one that gets here was chosen. */
+export function saveSettings(s: Settings): void { localStorage.setItem(SETTINGS, JSON.stringify(s.theme === 'system' ? { ...s, ownTheme: true } : s)); }
 
 /** Keys last until the tab closes unless the user asks to keep them on this device. */
 export function loadCredentials(providerId: string): Record<string, string> {

@@ -5,7 +5,7 @@
  * replacement does not run on this endpoint. The stage stays because compatible servers implement it.
  */
 import type { ProviderAdapter, RunContext, ScriptStage, TranslateStage, VoiceStage } from '@openheygen/contracts';
-import { at, baseUrl, checked, createClient, secretFrom, setting, textAt, type Client } from '../http.ts';
+import { at, baseUrl, checked, createClient, secretFrom, setting, submit, textAt, type Client } from '../http.ts';
 
 const ID = 'openai-compatible'; const NAME = 'The AI server';
 const BASE = 'https://api.openai.com/v1'; const TEXT_MODEL = 'gpt-6-luna'; const SPEECH_MODEL = 'gpt-4o-mini-tts';
@@ -59,7 +59,7 @@ const voice: VoiceStage = {
     if (!text.trim()) throw c.fail('invalid-input', 'Write a script first.');
     if (text.length > MAX_CHARS) throw c.fail('invalid-input', `Shorten the script to ${MAX_CHARS} characters. It has ${text.length}.`);
     ctx.onProgress?.({ phase: 'running' });
-    return { audio: await c.postForBlob('/audio/speech', { model: setting(ctx, 'speechModel', SPEECH_MODEL), voice: voiceId, input: text, response_format: 'mp3', ...(speed !== 1 && { speed }) }, 'audio/mpeg') };
+    return { audio: await submit(ctx, ID, 'the voice server', () => c.postForBlob('/audio/speech', { model: setting(ctx, 'speechModel', SPEECH_MODEL), voice: voiceId, input: text, response_format: 'mp3', ...(speed !== 1 && { speed }) }, 'audio/mpeg')) };
   },
   estimate: () => ({ usd: null, note: 'The price depends on your server and model. A server on your own computer has no fee.' }),
 };

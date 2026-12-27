@@ -4,6 +4,6 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.18" },
   "scripts": { "start": "node src/main.mjs", "test": "node --test" }
 }

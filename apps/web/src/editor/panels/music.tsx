@@ -1,64 +1,37 @@
-/** Background music track for the whole project, with ducking during speech. */
-import { Button, EmptyState, IconButton, Slider } from '@openheygen/ui-theme';
-import { Music, Pause, Play, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import type { Asset } from '@openheygen/contracts';
+import { isGeneratedAsset } from '@openheygen/studio-core';
+import { Button, Slider } from '@openheygen/ui-theme';
+import { Music2, Pause, Play, Trash2 } from 'lucide-react';
 import { messageOf } from '../../pages/common/use-task.ts';
-import { useApp, useCollection } from '../../services.tsx';
+import { useApp } from '../../services.tsx';
 import { checkAudio } from '../audio.tsx';
-import { FileButton, percent, Section } from '../controls.tsx';
+import { FileButton, percent } from '../controls.tsx';
 import { useEditor } from '../context.tsx';
+import { clock } from '../geometry.ts';
 import { playSound, stopSound, usePlaying } from '../sound.ts';
 
 export default function MusicPanel() {
-  const { store, toast } = useApp();
-  const { state, project } = useEditor();
-  const [licensed, setLicensed] = useState(false);
-  const music = project.music;
-  const asset = useCollection('assets')?.find((a) => a.id === music?.assetId);
-  const key = `music:${project.id}`;
-  const playing = usePlaying(key);
-
-  const upload = async (files: File[]) => {
-    const file = files[0];
-    if (!file) return;
-    await checkAudio(file);
-    stopSound();
-    const saved = await store.addAsset({ kind: 'audio', name: file.name, blob: file });
-    const cleanName = file.name.replace(/\.[^.]+$/, '') || 'Background music';
-    state.update((p) => ({ ...p, music: { assetId: saved.id, name: cleanName, volume: p.music?.volume ?? 0.25 } }));
-  };
-
-  const remove = () => {
-    stopSound();
-    state.update((p) => ({ ...p, music: null }));
-  };
-
+  const { store } = useApp(); const { state, project, assets } = useEditor(); const { music } = project;
+  // Voices stay out, whether they were generated or recorded.
+  const spoken = new Set(project.scenes.map((s) => s.audioAssetId)); const tracks = assets?.filter((a) => a.id === music?.assetId || (a.kind === 'audio' && !a.consent && !a.ownerId && !isGeneratedAsset(a) && !spoken.has(a.id)));
+  const use = ({ id, name }: Asset) => state.update((p) => ({ ...p, music: { assetId: id, name, volume: p.music?.volume ?? 0.3 } }));
+  const add = async ([file]: File[]) => { await checkAudio(file!); use(await store.addAsset({ kind: 'audio', name: file!.name, blob: file! })); };
   return <>
-    <Section title="Current track">
-      {music ? <div className="ed-stack">
-        <div className="ed-row">
-          <IconButton outlined label={playing ? 'Stop music preview' : 'Play music preview'} disabled={!asset}
-            onClick={() => (playing ? stopSound() : asset && void playSound(key, asset.blob, music.volume).catch((e: unknown) => toast(messageOf(e))))}>
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-          </IconButton>
-          <b className="ed-grow">{music.name}</b>
-          <IconButton label="Remove music" onClick={remove}><Trash2 size={16} /></IconButton>
-        </div>
-        <Slider label="Volume" value={music.volume} min={0} max={1} step={0.05} format={percent}
-          onChange={(volume) => state.update((p) => (p.music ? { ...p, music: { ...p.music, volume } } : p), { key: 'music:vol' })} />
-        <p className="small muted">Loops gently behind all scenes, lowers automatically while the presenter speaks, and fades out at the end.</p>
-      </div> : <EmptyState icon={<Music size={22} />} title="No background music">Upload an audio track to play softly underneath your scenes.</EmptyState>}
-    </Section>
-
-    <Section title={music ? 'Replace track' : 'Upload music'}>
-      <label className="ed-check">
-        <input type="checkbox" checked={licensed} onChange={(e) => setLicensed(e.target.checked)} />
-        <span>I confirm I have the right or licence to use this audio track in my video.</span>
-      </label>
-      {licensed
-        ? <FileButton accept="audio/*" icon={<Upload size={15} />} onFiles={upload}>{music ? 'Upload another track' : 'Upload audio track'}</FileButton>
-        : <Button block disabled><Upload size={15} />{music ? 'Upload another track' : 'Upload audio track'}</Button>}
-      <p className="small muted">MP3, WAV or M4A up to 100 MB.</p>
-    </Section>
+    <FileButton accept="audio/*" icon={<Music2 size={16} />} onFiles={add}>Upload music</FileButton>
+    {tracks?.length ? <ul className="ed-tracks">{tracks.map((a) => <Track key={a.id} asset={a} chosen={a.id === music?.assetId} volume={music?.volume ?? 0.3} onUse={() => use(a)} />)}</ul> : null}
+    {music ? <div className="ed-stack">
+      {tracks && !tracks.some((a) => a.id === music.assetId) ? <p className="small ed-bad">{music.name} is no longer in this browser. Upload it again, or remove it.</p> : null}
+      <Slider label="Volume" min={0} max={1} step={0.05} value={music.volume} format={percent} onChange={(volume) => state.update((p) => (p.music ? { ...p, music: { ...p.music, volume } } : p), { key: 'music' })} />
+      <Button block className="btn-danger" onClick={() => { stopSound(); state.update((p) => ({ ...p, music: null })); }}><Trash2 size={15} />Remove music</Button>
+    </div> : null}
+    <p className="small muted">Music plays under the whole video, repeats if it is short, and gets quieter while someone speaks.</p>
+    <p className="small muted">There is no music library here. Use music you made or have the right to use.</p>
   </>;
+}
+function Track({ asset, chosen, volume, onUse }: { asset: Asset; chosen: boolean; volume: number; onUse: () => void }) {
+  const { toast } = useApp(); const key = `music:${asset.id}`; const playing = usePlaying(key);
+  return <li className={chosen ? 'on' : ''}>
+    <button type="button" className="ed-mini" aria-label={playing ? `Stop ${asset.name}` : `Play ${asset.name}`} title={playing ? 'Stop' : 'Play'} onClick={() => (playing ? stopSound() : void playSound(key, asset.blob, volume).catch((e: unknown) => toast(messageOf(e))))}>{playing ? <Pause size={15} /> : <Play size={15} />}</button>
+    <button type="button" className="ed-track" aria-pressed={chosen} title={chosen ? 'This is the music of the video' : 'Use this music'} onClick={onUse}><b>{asset.name}</b><span>{asset.durationSec ? clock(asset.durationSec) : 'Length unknown'}{chosen ? ', in use' : ''}</span></button>
+  </li>;
 }

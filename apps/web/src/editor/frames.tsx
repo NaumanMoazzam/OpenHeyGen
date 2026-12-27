@@ -53,6 +53,6 @@ export function Thumb({ project, index, images, width = 160 }: { project: Projec
     // Wait for a pause in typing or dragging: every thumbnail is a full repaint.
     const t = setTimeout(() => { const ctx = ref.current?.getContext('2d'); if (ctx) drawFrame(ctx, project, index, 0.01, images); }, 80);
     return () => clearTimeout(t);
-  }, [scene, project.captions, project.aiLabel, project.aspect, index, images]);
+  }, [scene, project.captions, project.aspect, index, images]);
   return <canvas ref={ref} className="ed-thumb" width={width} height={Math.round((width * h) / w)} aria-hidden="true" />;
 }

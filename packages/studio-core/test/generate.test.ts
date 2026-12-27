@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { ProviderError } from '@openheygen/contracts';
 import { beforeEach, expect, test } from 'vitest';
-import type { StudioStore } from '../src/api.ts';
+import type { StudioCore, StudioStore } from '../src/api.ts';
+import * as core from '../src/index.ts';
 import { isCancelled, SceneProblemError } from '../src/errors.ts';
 import { estimateScene, generateScene, isGeneratedAsset, type GenerateExtras } from '../src/generate.ts';
 import { isTakeCurrent, sceneInputHash } from '../src/hash.ts';
@@ -34,6 +35,17 @@ test('cuts long scripts into parts and lines words up across them', async () => 
   expect(take.durationSec).toBe(voice.calls.length * 4); expect(take.words.at(-1)!.end).toBeCloseTo(take.durationSec);
 });
 
+test('asks sources for their limits before splitting, once each', async () => {
+  const scene = await seed(store, { script: LONG }); const voice = fakeVoice({ seconds: () => 4 }); const face = fakeFace({ max: 100 }); const asked: string[] = [];
+  voice.bound.adapter.prepare = async (ctx) => { asked.push(`voice ${ctx.credentials.key}`); voice.bound.adapter.voice!.maxChars = 60; };
+  face.bound.adapter.prepare = async () => { asked.push('face'); face.bound.adapter.talkingPhoto!.maxSeconds = 3; };
+  await run({ scene, voice: voice.bound, talkingPhoto: face.bound });
+  expect(asked).toEqual(['voice secret-value', 'face']); expect(voice.calls.length).toBeGreaterThan(1);
+  expect(voice.calls.every((c) => c.text.length <= 60)).toBe(true); expect(face.calls.every((c) => c.durationSec <= 3)).toBe(true);
+  voice.bound.adapter.prepare = async () => { throw new ProviderError('voice-a', 'network', 'Start it first.'); };
+  await expect(run({ scene, voice: voice.bound, talkingPhoto: face.bound })).rejects.toThrow('Start it first.');
+});
+
 test('voice that comes back too long is cut again without paying for more voice', async () => {
   const scene = await seed(store); const voice = fakeVoice({ seconds: () => 25 }); const face = fakeFace({ min: 2, max: 10 });
   const take = await run({ scene, voice: voice.bound, talkingPhoto: face.bound });
@@ -48,17 +60,13 @@ test('short audio is padded for the provider only', async () => {
   expect(take.durationSec).toBe(1.5); expect(take.segments[0]!.audioAssetId).toMatch(/^voice-/);
 });
 
-test('a long recording is split, and needs no voice provider once audio permission is confirmed', async () => {
+test('a long recording is split, and needs no voice provider', async () => {
   const rec = await store.addAsset({ kind: 'audio', name: 'r', blob: new Blob(['sec=23']) });
-  const unconfirmed = await seed(store, { audioAssetId: rec.id, audioConsent: null, voice: null, script: 'Caption words here' });
-  const face = fakeFace();
-  await expect(run({ scene: unconfirmed, voice: null, talkingPhoto: face.bound })).rejects.toMatchObject({ problems: [{ code: 'no-audio-consent' }] });
-  expect(face.calls).toHaveLength(0);
-
-  const scene = { ...unconfirmed, audioConsent: { basis: 'self' as const, attestedAt: 1 } };
+  const scene = await seed(store, { audioAssetId: rec.id, voice: null, script: 'Caption words here' }); const face = fakeFace();
+  await expect(run({ scene, voice: null, talkingPhoto: face.bound })).rejects.toThrow(/whose voice/); expect(face.calls).toHaveLength(0);
+  await store.assets.put({ ...rec, consent: { basis: 'self', attestedAt: 1 } });
   const take = await run({ scene, voice: null, talkingPhoto: face.bound });
   expect(take.segments).toHaveLength(3); expect(take.durationSec).toBeCloseTo(23); expect(take.words).toHaveLength(3);
-  expect(await renderProblems({ ...createProject(), scenes: [{ ...unconfirmed, take }] }, store)).toEqual([expect.stringMatching(/permission to use this recording/)]);
 });
 
 test('a still photo source calls no animation', async () => {
@@ -136,3 +144,5 @@ test('export refuses missing takes, stale takes and missing consent', async () =
   await expect(renderProject({ store, project: project(scene), signal: new AbortController().signal })).rejects.toThrow(/Scene 1 is not generated/);
   await store.avatars.remove('av'); expect((await renderProblems(project({ ...scene, take }), store))[0]).toMatch(/avatar was deleted/);
 });
+
+test('the package exports everything its interface promises', () => { const surface: StudioCore = core; expect(surface.generateScene).toBe(generateScene); });

@@ -1,7 +1,7 @@
 /** Hearing and choosing voices. */
 import type { Scene, Voice, VoiceChoice } from '@openheygen/contracts';
 import type { BoundProvider } from '@openheygen/studio-core';
-import { Button, IconButton, Notice } from '@openheygen/ui-theme';
+import { Button, IconButton, Notice, Slider } from '@openheygen/ui-theme';
 import { AudioLines, Check, Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SetupNotice, useVoices, voiceChoice } from '../pages/common/sources.tsx';
@@ -9,6 +9,7 @@ import { SearchBox } from '../pages/common/ui.tsx';
 import { messageOf, useTask } from '../pages/common/use-task.ts';
 import { useApp } from '../services.tsx';
 import { useEditor } from './context.tsx';
+import { percent } from './controls.tsx';
 import { describeEstimate } from './generate.ts';
 import { Popover } from './menu.tsx';
 import { playSound, stopSound, usePlaying } from './sound.ts';
@@ -52,9 +53,28 @@ export function VoiceSample({ scene, voice, source, className = 'ed-mini' }: { s
 export function VoicePill({ scene }: { scene: Scene }) {
   const { state, openTool, voiceFor } = useEditor(); const { voice } = scene;
   return <span className="ed-pill">
-    {voice ? <VoiceSample scene={scene} voice={voice} source={voiceFor(scene)} /> : null}
     <button type="button" className="ed-pill-name" title={voice ? 'Change the voice' : 'Choose a voice'} onClick={() => { state.select(scene.id); openTool('avatar'); }}>{voice ? voice.name : 'Choose voice'}</button>
+    {voice ? <VoiceSample scene={scene} voice={voice} source={voiceFor(scene)} /> : null}
   </span>;
+}
+
+/** Speed and volume of a generated voice. */
+export function VoiceSliders({ scene, voice }: { scene: Scene; voice: VoiceChoice }) {
+  const { state, voiceFor } = useEditor(); const range = voiceFor(scene)?.adapter.voice?.speed;
+  const set = (patch: Partial<VoiceChoice>, key: string) => state.updateScene(scene.id, (s) => (s.voice ? { ...s, voice: { ...s.voice, ...patch } } : s), { key: `${key}:${scene.id}` });
+  return <>
+    <Slider label="Speed" min={range?.min ?? 0.5} max={range?.max ?? 2} step={0.05} value={voice.speed} format={(v) => `${v.toFixed(2)}x`} onChange={(speed) => set({ speed }, 'speed')} />
+    <Slider label="Volume" min={0} max={1} step={0.05} value={voice.volume} format={percent} onChange={(volume) => set({ volume }, 'volume')} />
+  </>;
+}
+export function VoiceSettingsButton({ scene }: { scene: Scene }) {
+  const { state, openTool } = useEditor(); const { voice } = scene;
+  return <Popover label="Voice settings" className="ed-mini" width={260} trigger={<AudioLines size={15} />}>{(close) => <div className="ed-form">
+    {scene.audioAssetId ? <p className="small">This scene uses a recording. Speed and volume are for generated voices.</p> : <>
+      <b className="ed-clip">{voice ? voice.name : 'No voice yet'}</b>
+      {voice ? <><VoiceSliders scene={scene} voice={voice} /><p className="small muted">A new speed means this scene must be generated again. Volume does not.</p></> : null}
+      <Button block onClick={() => { close(); state.select(scene.id); openTool('avatar'); }}>{voice ? 'Change the voice' : 'Choose a voice'}</Button></>}
+  </div>}</Popover>;
 }
 
 export function VoicePicker({ value, onPick }: { value: VoiceChoice | null; onPick: (v: VoiceChoice) => void }) {
@@ -62,14 +82,15 @@ export function VoicePicker({ value, onPick }: { value: VoiceChoice | null; onPi
   const [query, setQuery] = useState(''); const [limit, setLimit] = useState(30);
   useEffect(() => setLimit(30), [query]);
   if (!source) return <SetupNotice stage="voice" purpose="Choosing a voice" />;
-  const id = source.adapter.manifest.id; const q = query.trim().toLowerCase();
+  const id = source.adapter.manifest.id; const range = source.adapter.voice?.speed ?? { min: 0.5, max: 2 }; const licences = voices ? source.adapter.notices?.() ?? [] : []; const q = query.trim().toLowerCase();
   const shown = voices?.filter((v) => !q || [v.name, v.language, v.gender, v.description].some((x) => x?.toLowerCase().includes(q))) ?? [];
   return <div className="ed-stack">
     {error ? <Notice tone="danger">{error} <Button onClick={reload}>Try again</Button></Notice> : null}
     {loading ? <p className="small muted" role="status">Getting voices from {source.adapter.manifest.name}</p> : null}
+    {licences.map((n) => <Notice key={n} tone="warn">{n}</Notice>)}
     {voices ? <><SearchBox label="Search voices" value={query} onChange={setQuery} />
       {shown.length ? <ul className="ed-voices">{shown.slice(0, limit).map((v) => <VoiceRow key={v.id} voice={v} chosen={value?.providerId === id && value.voiceId === v.id}
-        onPick={() => onPick({ ...voiceChoice(id, v), speed: value?.speed ?? 1, volume: value?.volume ?? 1 })} />)}</ul> : <p className="small muted">{voices.length ? 'No voices match. Try another word.' : 'This source has no voices yet.'}</p>}
+        onPick={() => onPick({ ...voiceChoice(id, v), speed: Math.min(range.max, Math.max(range.min, value?.speed ?? 1)), volume: value?.volume ?? 1 })} />)}</ul> : <p className="small muted">{voices.length ? 'No voices match. Try another word.' : 'This source has no voices yet.'}</p>}
       {shown.length > limit ? <Button block onClick={() => setLimit((l) => l + 60)}>Show more voices</Button> : null}</> : null}
   </div>;
 }

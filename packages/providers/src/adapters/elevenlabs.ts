@@ -3,7 +3,7 @@
  * /docs/api-reference/voices/search, /docs/eleven-api/resources/errors. Prices: https://elevenlabs.io/pricing/api
  */
 import type { ProviderAdapter, RunContext, Voice, VoiceStage, WordTiming } from '@openheygen/contracts';
-import { at, checked, createClient, roundUsd, secretFrom, setting, textAt, type Client } from '../http.ts';
+import { at, checked, createClient, roundUsd, secretFrom, setting, submit, textAt, type Client } from '../http.ts';
 
 const ID = 'elevenlabs'; const NAME = 'ElevenLabs';
 const MODEL = 'eleven_multilingual_v2';
@@ -45,7 +45,7 @@ function toBlob(base64: string): Blob | undefined {
 }
 
 const voice: VoiceStage = {
-  maxChars: MAX_CHARS,
+  maxChars: MAX_CHARS, speed: { min: 0.7, max: 1.2 },
   async listVoices(ctx) {
     const c = connect(ctx); const voices: Voice[] = []; let token = '';
     for (let page = 0; page < 20; page++) {
@@ -73,11 +73,11 @@ const voice: VoiceStage = {
     if (speed < 0.7 || speed > 1.2) throw c.fail('invalid-input', `${NAME} speaks at 0.7 to 1.2 times normal speed. Change the speed.`);
     const lang = /^([a-z]{2,3})(-|$)/i.exec(language ?? '')?.[1]?.toLowerCase();
     ctx.onProgress?.({ phase: 'running' });
-    const reply = await c.post(`/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
+    const reply = await submit(ctx, ID, NAME, () => c.post(`/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
       text, model_id: model, ...(speed !== 1 && { voice_settings: { speed } }),
       // These two models do not take a language code.
       ...(lang && !/^eleven_(multilingual|flash)_v2$/.test(model) && { language_code: lang }),
-    });
+    }));
     const audio = toBlob(c.need(reply, 'audio_base64'));
     if (!audio?.size) throw c.fail('unknown', `${NAME} sent no usable audio. Try again.`);
     return { audio, words: toWords(at(reply, 'alignment')) };

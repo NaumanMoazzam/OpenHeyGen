@@ -40,20 +40,7 @@ describe('project files', () => {
     expect(await isReady(got)).toBe(true);
     for (const id of projectAssetIds(got)) expect(await other.assets.get(id)).toBeDefined();
   });
-  it('never exports the consent record, including audio consent', async () => {
-    const text = await edit((f) => { f.project.aiLabel = false; });
-    expect(text).not.toContain('attestedAt');
-    expect(parseProjectFile(text).project.aiLabel).toBe(false);
-    const { project } = await sample(store);
-    const rec = await store.addAsset({ kind: 'audio', name: 'rec', blob: new Blob(['abc'], { type: 'audio/wav' }) });
-    project.scenes[0]!.audioAssetId = rec.id;
-    project.scenes[0]!.audioConsent = { basis: 'self', attestedAt: 99 };
-    const exported = await (await exportProject(store, project)).text();
-    expect(exported).not.toContain('attestedAt');
-    const other = await openStore(`other-audio-${n}`);
-    const { project: imported } = await importProject(other, exported);
-    expect(imported.scenes[0]!.audioConsent?.attestedAt).toBe(0);
-  });
+  it('never exports the consent record', async () => { expect(await edit(() => undefined)).not.toContain('attestedAt'); });
   it('keeps a confirmed avatar when its photo is identical, and never replaces it otherwise', async () => {
     const text = await edit(() => undefined);
     expect((await importProject(store, text)).unconfirmed).toHaveLength(0);

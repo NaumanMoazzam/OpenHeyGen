@@ -1,45 +1,72 @@
-# Safety, Consent, and Model Licences
+# Safety and licences
 
-Checked on 2026-12-25. Companions: [ARCHITECTURE.md](../../ARCHITECTURE.md). Not legal advice.
+This is not legal advice.
 
-## 1. Consent and synthetic-media disclosure in v1 (`works`)
+## What the app does today
 
-1. **Avatar photo consent (`works`):** Creating an avatar requires choosing a basis (`self`, `permission`, or `synthetic`) and ticking a basis-specific attestation (`apps/web/src/pages/avatars/consent.tsx`). Changing the radio selection clears the checkbox so nobody attests unread text. `sceneProblems` and `renderProblems` refuse generation and export whenever consent is missing or unattested (`attestedAt === 0`, as on imported project files).
-2. **Voice recording consent (`works`):** Uploading an audio file or recording from the microphone in the Studio (`apps/web/src/editor/audio.tsx`) requires explicit speaker permission attestation (`Scene.audioConsent`), which is likewise stripped when exporting project files and re-requested on import. Background music upload requires confirming audio usage rights (`apps/web/src/editor/panels/music.tsx`).
-3. **Visible `"AI-generated"` disclosure (`works`):** `createProject` sets `aiLabel: true` by default, and `drawFrame` (`packages/studio-core/src/compose.ts`) paints a high-contrast `"AI-generated"` badge in the bottom-right corner of previewed and exported frames unless explicitly turned off. The toggle is surfaced in both the Captions panel and the Generate modal.
-   - **Regulatory context:** Legal summaries of EU AI Act Article 50 note that deployer disclosure duties for synthetic audio/video resembling real persons took effect in August 2026. Keep visible disclosure enabled by default, add container metadata tags and C2PA + VideoSeal/AudioSeal provenance in v2b-3, and obtain legal review before operating any public hosted deployment.
-4. **EXIF stripping (`works`):** Uploaded images are redrawn onto an offscreen canvas (`cleanPicture` in `apps/web/src/pages/common/photo.ts`), removing GPS and camera metadata before saving or sending to providers.
+| Risk | Protection | Limit |
+|---|---|---|
+| Someone's face or voice is used without permission | The app asks who it is, and needs a separate confirmation, for every photo and recording | It records the answer. It cannot check it |
+| An imported project brings someone else's permission | Permission never travels in a file. It must be confirmed again | |
+| Viewers think the video is real | A visible "AI-generated" label, on by default | The user can turn it off, and must then check the rules that apply |
+| A script goes to a service nobody chose | Only the chosen voice source is ever used, whatever the project file says | |
+| A key leaks | Kept for this tab by default. Never put in errors, project files or web addresses. Plain `http` is refused except on this computer | Other pages on the same web address can read browser storage |
 
-## 2. Honest limits of client-side open-source checks
+The user controls a web page, so nothing in it can be enforced against them. Enforced checks need a server that someone else runs (v2d).
 
-Anyone running Apache-2.0 source code in their own browser or on their own machine can bypass client-side UI checks. Safeguards are enforceable only on a server operated by another party. Furthermore, no open-weights moderation model reliably detects CSAM, non-consensual intimate imagery, or public-figure impersonation. Any public multi-user service must add:
-- Server-side verified consent (live video/audio challenge phrase + face match via Apache-2.0 `opencv/face_recognition_sface`).
-- Dedicated perceptual hash-matching, vendor safety filters locked on, abuse reporting, human moderation, and legal sign-off prior to launch.
+A public service for many people would also need checks that open code cannot give: verified consent, matching against lists of known abuse pictures, a way to report, people who review, and legal approval before launch. No open moderation model finds all of this reliably.
 
-## 3. Open-weights model licence audit (checked 2026-12-25)
+Summaries of the EU AI Act say that the duty in Article 50 to disclose synthetic video and sound that looks like real people applies since August 2026. That is one reason why the label is on by default.
 
-Repository code is `Apache-2.0`. Local models are never bundled in the repository; the runner requires every `plugin.json` to declare `code`, `weights`, `commercialUse`, and `verifiedFrom`.
+**Plan:** consent for cloned voices before any cloning ships, with the person reading a one-time sentence aloud. Signed metadata (C2PA) and hidden watermarks (VideoSeal, AudioSeal) next to the visible label. A server-side check for public figures and sexual content.
 
-**Transitive dependency rule:** Top-level Hugging Face tags frequently miss restrictive dependencies (`InsightFace` / `retina-face`, `HunyuanVideo` VAE territory caps, `YOLOv10` AGPL, `espeak-ng` GPL, `rembg` defaulting to non-commercial `RMBG-2.0`). Every v2a worker must pass a full dependency-tree licence scan before promotion.
+## Names and originality
 
-| Stage | Model | Stated licence (code / weights) | Commercial status & required engineering caveat |
+- Do not add another company's code, artwork, icons, wording, avatars, voices or templates.
+- Company names appear only to say what a source is. The app states that it is independent of them.
+- Before a public launch, have a lawyer check the name.
+
+## Model licences
+
+A model has up to four licences: code, weights, bundled parts and training data. A runner plugin must state the first two and where they were read. These were read on 25 December 2026. We ran none of them.
+
+**First choices to test**
+
+| Stage | Model | Licence | Memory stated by its authors |
 |---|---|---|---|
-| Talking photo | `BadToBest/EchoMimicV3` | Apache-2.0 / Apache-2.0 | **Candidate with caveat:** Gradio `app_mm.py` (source of the 12 GB claim) imports `retina-face` (InsightFace-derived, unverified weight terms). Must use the `flash` path or supply face boxes via MediaPipe/YuNet, then re-measure VRAM. |
-| Talking photo | `meituan-longcat/LongCat-Video-Avatar-1.6` | MIT / MIT | **Candidate with caveat:** Replace bundled `Kim_Vocal_2` separator (licence unverified) with Inworld Voice Isolator 1.5; measure VRAM (77.6 GB repo + 83.3 GB base). |
-| Talking photo | `MeiGen-AI/InfiniteTalk` | Apache-2.0 / Apache-2.0 | Candidate (needs MIT `chinese-wav2vec2-base`; deprecating on fal hosted, usable locally). |
-| Lip-sync | `KlingTeam/X-Dub` | Apache-2.0 / Apache-2.0 | **Default 24 GB+ candidate:** Uses DWPose (Apache-2.0), no InsightFace; single-person shots only (~21 GB VRAM). |
-| Lip-sync | `TMElyralab/MuseTalk` (1.5) | MIT / MIT | **Small-GPU candidate:** Clear HDTF dataset notice and replace/verify S3FD detector weights first (4 GB tested, ~5 min per 8 s clip). |
-| Lip-sync | `ByteDance/LatentSync-1.6` | Apache-2.0 / OpenRAIL++ | Opt-in only, and only after replacing InsightFace detector. |
-| TTS & cloning | `openbmb/VoxCPM2` | Apache-2.0 | **Default GPU TTS/cloning candidate:** 30 languages, ~8 GB VRAM. |
-| TTS & cloning | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | Apache-2.0 | Fallback TTS/cloning candidate (10 languages). |
-| Stock TTS | `hexgrad/Kokoro-82M` | Apache-2.0 | Light stock TTS candidate; avoid or isolate GPL `espeak-ng` phonemizer dependencies. |
-| ASR & timing | `openai/whisper-large-v3-turbo` + `Qwen/Qwen3-ForcedAligner-0.6B` | MIT + Apache-2.0 | Default transcription + word alignment (`CohereLabs/cohere-transcribe-2.0`, Apache-2.0, is a single-model alternative for 14 languages). |
-| Translation | `tencent/Hy-MT3-1.8B` / `-7B` | Apache-2.0 | Default local translation (102 languages; supersedes region-limited HY-MT 1.5). |
-| Diarization | `nvidia/Nemotron-3-Diarization` | OpenMDW-1.1 | Ungated, up to 8 speakers (review OpenMDW-1.1 terms). |
-| Separation | `inworld/voice-isolator-v1.5` | Apache-2.0 | Cleanest code + weight licence for vocal/background separation. |
-| Face detection | MediaPipe BlazeFace / `opencv/face_detection_yunet` | Apache-2.0 / MIT | Default permissive face detectors. |
-| Background removal | `ZhengPeng7/BiRefNet` | MIT | Default matting model (never rely on `rembg` default `RMBG-2.0`). |
-| Upscaling | `JunhaoZhuang/FlashVSR-v1.1` / `xinntao/Real-ESRGAN` | Apache-2.0 / BSD-3 (weights unstated) | FlashVSR has clearest weight licence; Real-ESRGAN is lighter on single GPUs. |
-| Moderation | `Qwen/Qwen3Guard-Gen-4B` + `Marqo/nsfw-image-detection-384` | Apache-2.0 | Baseline text and frame filters (not sufficient for CSAM/likeness). |
-| Provenance | `contentauth/c2pa-rs` + `facebook/video_seal` + `facebook/audioseal` | MIT / Apache-2.0 | C2PA metadata plus imperceptible video and audio watermarks. |
-| **Excluded** | `InsightFace`, `F5-TTS`, `CodeFormer`, `RMBG-2.0/3.0`, `Kyutai AURA`, `Duix-Avatar`, `MiniMax-H3`, `Vidu-S3`, `HunyuanVideo-Avatar` | Non-commercial, S-Lab, territory-restricted, or contradictory | **Never bundled or enabled as defaults.** |
+| Voice | `hexgrad/Kokoro-82M` | Apache 2.0. Check whether your installation adds espeak-ng, which is GPL | Not stated |
+| Voice, with cloning | `openbmb/VoxCPM2` | Apache 2.0 | About 8 GB |
+| Talking photo | `BadToBest/EchoMimicV3` | Apache 2.0. The licence of its RetinaFace face-detection weights is not confirmed | 12 GB |
+| Talking photo, larger | `meituan-longcat/LongCat-Video-Avatar-1.6` | MIT. It bundles a voice separator whose licence is not confirmed | Not stated |
+| Lip-sync | `KlingTeam/X-Dub` | Apache 2.0. One person at a time | About 21 GB |
+| Speech to text | `openai/whisper-large-v3-turbo` | MIT | Not checked |
+| Translation | `tencent/Hy-MT3-1.8B` or `-7B` | Apache 2.0 | Not checked |
+
+**Also read, for later stages**
+
+| Stage | Model | Licence | To watch |
+|---|---|---|---|
+| Voice, with cloning | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | Apache 2.0 | Second choice, 10 languages |
+| Talking photo | `MeiGen-AI/InfiniteTalk` | Apache 2.0 | Also needs an MIT speech model |
+| Lip-sync, small card | `TMElyralab/MuseTalk` 1.5 | MIT | Check the training data notice and the face detector |
+| Lip-sync | `ByteDance/LatentSync-1.6` | Apache 2.0, weights OpenRAIL++ | Only after replacing its InsightFace detector |
+| Word timing | `Qwen/Qwen3-ForcedAligner-0.6B` | Apache 2.0 | |
+| Who speaks when | `nvidia/Nemotron-3-Diarization` | OpenMDW 1.1 | Read those terms first. Up to 8 speakers |
+| Voice and music apart | `inworld/voice-isolator-v1.5` | Apache 2.0 | Could replace the separator in LongCat |
+| Finding faces | MediaPipe BlazeFace, `opencv/face_detection_yunet` | Apache 2.0, MIT | Safe replacements for InsightFace and RetinaFace |
+| Background removal | `ZhengPeng7/BiRefNet` | MIT | Name it yourself in `rembg` |
+| Upscaling | `JunhaoZhuang/FlashVSR-v1.1`, `xinntao/Real-ESRGAN` | Apache 2.0, BSD-3 | The weights of Real-ESRGAN state no licence |
+| Moderation | `Qwen/Qwen3Guard-Gen-4B`, `Marqo/nsfw-image-detection-384` | Apache 2.0 | A first filter, not enough by itself |
+| Marking | `contentauth/c2pa-rs`, `facebook/video_seal`, `facebook/audioseal` | MIT, Apache 2.0 | |
+
+Labels on model pages often leave out what a model depends on. Read the licences of the whole chain before a model becomes a default.
+
+**Traps**
+
+- **InsightFace models** are for non-commercial research only, although the code is MIT. LatentSync, Ditto, LivePortrait, ComplexSync and LipForcing use them.
+- **Wav2Lip, F5-TTS weights, XTTS and CodeFormer** are not free for commercial use.
+- **HunyuanVideo-Avatar** excludes the EU, the UK and South Korea. Models that reuse its parts inherit that.
+- **EchoMimicV3** loads its RetinaFace detector in the example app. Its `flash` path, or MediaPipe or YuNet for the face position, avoids that. The 12 GB figure comes from the example app, so measure it again.
+- **`rembg`** is MIT, but its default model, `RMBG-2.0`, needs a paid licence for commercial use. Always choose the model yourself.
+- **Apple's system voices** are for personal, non-commercial use, and not for public sharing. The app shows this wherever they can be used.
+- **Fine on fal does not mean fine at home.** A service may have its own agreement with a model's owner.

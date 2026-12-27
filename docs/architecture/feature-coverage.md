@@ -1,40 +1,51 @@
-# Feature Coverage and Build Milestones
+# Feature coverage
 
-Checked on 2026-12-25. Companions: [ARCHITECTURE.md](../../ARCHITECTURE.md).
+Features that people expect from a commercial avatar studio, and where OpenHeyGen stands. The release numbers are explained in [ARCHITECTURE.md](../../ARCHITECTURE.md#11-releases).
 
-## 1. Capability coverage matrix
+| Feature | Status | Notes |
+|---|---|---|
+| Talking video from a photo and a script | works | Needs a voice and an animation source. Not tried with a real account |
+| Video from a photo and a recording, with no AI | works | Free. The photo stays still |
+| Scenes, canvas, text, shapes, pictures, layers | works | |
+| Undo, autosave, two-tab protection | works | |
+| Captions in the video and as an SRT file | works | Timing is exact with ElevenLabs and estimated otherwise |
+| Background music | works | |
+| Templates and brand systems | works | Colours and a logo. Fonts and motion are not built |
+| Folders and trash | works | |
+| Glossary of names and product words | in progress | You can write, import and export terms. Voices and translations do not use them yet |
+| Batch mode | in progress | Saves every script and avatar as projects. You still generate each one yourself |
+| Landscape, portrait and square | works | |
+| Script writing with AI | works | One result to accept or discard, with a target length. No chat |
+| Video agent: brief to storyboard to studio | works | Writes with a script source, or divides your own text without one. It does not pick pictures |
+| Translated copy of a project | works | New scripts, then you generate it again |
+| Export as MP4 or WebM, 720p | works | In real time. The format depends on the browser |
+| Phone layout, dark mode | works | |
+| Local voices and models | in progress | The plugin system works. No face model has been tested |
+| 1080p and faster export | plan | v1.2 |
+| Several looks for one person | plan | v2a |
+| Translate a finished video, keeping the voice | plan | v2b, needs voice cloning for the last part |
+| Lip-sync on a finished video | plan | v2c |
+| Accounts, teams, comments, share links | plan | v2d |
+| Voice cloning | plan | Later, with spoken consent |
+| Full-body and gesture avatars | plan | Later |
+| Live avatar | plan | Later, runner only |
+| Public API and webhooks | plan | Later |
+| Video from a presentation or PDF | plan | The page shows the design. Not scheduled |
+| Chat with the agent about the plan, and pictures chosen by it | plan | Marked in the agent page. Not scheduled |
+| Background removal and upscaling | plan | Later, in the runner or through a source |
+| Bundled synthetic starter avatars | plan | Later, with documented licences, to test without a photo of your own |
+| Library of real actors or voices of unknown origin | not planned | Too much risk for the people in it |
 
-| Capability | Milestone | Owning module(s) | Notes |
-|---|---|---|---|
-| Photo presenter -> talking video (multi-scene) | **v1 (`works`)** | `avatars`, `video`, `providers` | Hosted providers (`imagineart`, `fal`) + local runner plugins + `still-photo` offline mode |
-| Text-to-speech catalog, speed/volume, sample cache | **v1 (`works`)** | `voices`, `providers` | `elevenlabs`, `openai-compatible`, `local-runner` (`macos-say` + custom plugins) |
-| Upload or record own scene audio with speaker consent | **v1 (`works`)** | `consent`, `projects`, `media` | WAV encoding in browser, silent-point splitting for long clips |
-| Studio canvas (drag, resize, snap, layers, timing, undo) | **v1 (`works`)** | `projects`, `web` | Multi-tab conflict detection via Web Locks |
-| Word-highlighted captions (7 styles) & SRT export | **v1 (`works`)** | `captions` | Provider word timestamps or syllable-weighted timing |
-| Brand kits (palettes + logo) & starter templates | **v1 (`works`)** | `brand`, `templates` | 8 original multi-scene templates across `16:9`, `9:16`, `1:1` |
-| AI script writer & background/layer image creation | **v1 (`works`)** | `providers`, `web` | Explicit user action with cost/data disclosure |
-| Script-level project translation with proofread UI | **v1 (`works`)** | `translation` | Creates an editable translated project copy |
-| Upfront cost & privacy panel + mid-job reload guard | **v1 (`works`)** | `usage`, `jobs`, `video` | `ov.inflight.v1` + per-scene Web Locks |
-| Visible `"AI-generated"` label (on by default) | **v1 (`works`)** | `video`, `media` | Drawn on preview and MP4/WebM export |
-| Portable `.json` project export/import (consent stripped) | **v1 (`works`)** | `projects` | Validated parser, 350 MB cap |
-| Bundled synthetic starter avatars (licenced & documented) | **v1.1 (`plan`)** | `avatars` | Lets new users test without uploading a personal photo |
-| Local GPU workers (TTS, talking photo, lip-sync, 1080p) | **v2a (`plan`)** | `worker-*`, `gpu-scheduler`, `media` | Containerised Python kit with `unload()` and conformance suite |
-| Voice cloning & logical `voiceRef` re-linking | **v2a (`plan`)** | `voices`, `consent` | VoxCPM2 local + vendor clones linked to `Person` consent |
-| Background removal & video upscaling | **v2a (`plan`)** | `worker-*`, `providers` | BiRefNet; FlashVSR 1.1 / Real-ESRGAN / hosted adapters |
-| Server profile, workspaces, RBAC, REST API & webhooks | **v2b-1 (`plan`)** | `accounts`, `jobs`, `webhooks` | `Caller` isolation + Postgres RLS |
-| End-to-end video translation & dubbing (stem split + ASR) | **v2b-2 (`plan`)** | `translation`, `voices`, `video` | Audio-only first, then single-speaker X-Dub lip-sync |
-| `Person` verified consent (challenge video + face match) & C2PA | **v2b-3 (`plan`)** | `consent`, `provenance` | C2PA + VideoSeal + AudioSeal |
-| Batch CSV/API generation & CLI | **v2b-4 (`plan`)** | `cli`, `jobs` | Shares `routing` and `video` core |
-| Realtime WebRTC live avatar | **Later (`plan`)** | `live` | Requires 24 GB+ GPU profile and measured latency budget first |
-| Video Agent, trained multi-angle Digital Twins, PPT/SCORM, SSO | **Later (`plan`)** | Unassigned | Deferred until core studio and v2 runner mature |
-| Stock library of real actors or unverified scraped voices | **Not planned** | None | High licensing/biometric risk; ship only documented synthetic starters or user-consented media |
+Buttons and pages that show a feature before it works are listed in [what is left to build](../todo.md).
 
-## 2. Milestone completion tests
+## When a release is finished
 
-- **Stage 0 done when:** One real low-cost job succeeds from a deployed HTTPS Pages URL against ImagineArt and fal, verifying upload CORS, polling, media download, and MP4/WebM export.
-- **v1 done when:** A user configures their own keys (or local runner), creates a multi-scene captioned video with an attested avatar or voice recording, reloads mid-generation and receives the double-charge confirmation prompt before re-sending, edits one word in Scene 2 and pays only for Scene 2, and exports a video bearing the `"AI-generated"` label.
-- **v2a done when:** A two-scene 1080p video renders end to end on a single 16 GB CUDA machine with external network access disabled, and an outside contributor adds a lip-sync worker passing conformance without modifying unrelated packages.
-- **v2b-1 done when:** Two isolated workspaces submit concurrent API jobs over TLS, receive signed webhooks, and automated cross-workspace read attempts fail at both service and Postgres RLS layers.
-- **v2b-2 done when:** An uploaded single-speaker video separates music, transcribes, pauses for human text edits, re-voices with speaker consent, mixes stems, and exports with disclosure labels.
-- **v2b-3 done when:** Withdrawing a `Person`'s verified consent cancels queued jobs, purges derived `voice-*`/`face-*` cache blobs, and exported files verify with `c2patool`.
-- **v2b-4 done when:** The CLI renders a 20-row batch definition resumably against the local or server runner.
+The short version is in [ARCHITECTURE.md](../../ARCHITECTURE.md#11-releases). These are the full tests.
+
+- **Before v1:** one real, cheap job succeeds from a hosted page with ImagineArt and with fal, including upload, waiting, download and export.
+- **v1:** someone uses their own key or the runner to make a video with several scenes and a confirmed avatar or recording. They reload in the middle and are asked before anything is sent twice. They change one word in scene 2 and pay only for scene 2. The export carries the AI label.
+- **v2a:** a video with two scenes is made on one computer with a 16 GB NVIDIA card and no internet. Someone from outside adds a lip-sync model without changing other modules.
+- **v2b:** a video with speakers is split into voice and music, written down, corrected by a person, spoken again with consent, mixed and exported with the label.
+- **v2d:** two workspaces send jobs at the same time and get signed webhooks. Automated attempts to read each other's data fail in the program and in the database. Withdrawing a person's consent cancels waiting jobs and removes what was made from them.
+
+Interface languages other than English are not available yet.

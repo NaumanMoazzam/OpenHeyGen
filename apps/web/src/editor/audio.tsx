@@ -1,15 +1,14 @@
-/** Use a recording instead of a generated voice: upload a file or record here, with speaker permission confirmed. */
-import type { Consent, Scene } from '@openheygen/contracts';
-import { decodeAudio, encodeWav, hasValidConsent } from '@openheygen/studio-core';
-import { Button, Field, IconButton, Modal, Notice } from '@openheygen/ui-theme';
-import { AudioLines, Mic, Pause, Play, Square, Trash2, TriangleAlert, Upload } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
-import { consentFrom, NO_CONSENT, type ConsentDraft } from '../pages/avatars/consent.tsx';
-import { messageOf } from '../pages/common/use-task.ts';
+/** Use a recording instead of a generated voice: upload a file or record here. */
+import type { Asset, Consent, Scene } from '@openheygen/contracts';
+import { decodeAudio, encodeWav, hasConsent } from '@openheygen/studio-core';
+import { Button, IconButton, Modal, Notice } from '@openheygen/ui-theme';
+import { AudioLines, Mic, Pause, Play, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ConsentFields, consentFrom, NO_CONSENT } from '../pages/avatars/consent.tsx';
+import { messageOf, useTask } from '../pages/common/use-task.ts';
 import { useApp, useCollection } from '../services.tsx';
 import { useEditor } from './context.tsx';
 import { clock } from './geometry.ts';
-import { MenuItem, Popover } from './menu.tsx';
 import { playSound, stopSound, usePlaying } from './sound.ts';
 
 const MAX_MB = 100;
@@ -19,100 +18,46 @@ export async function checkAudio(file: File): Promise<void> {
   if (!ok) throw new Error(`${file.name} could not be read as audio. Use an MP3, WAV or M4A file.`);
 }
 
-type Basis = Consent['basis'];
-export const AUDIO_BASIS: Record<Basis, { label: string; attest: string }> = {
-  self: { label: 'This is my voice', attest: 'I confirm this recording is my own voice, and I agree to it being used in this video.' },
-  permission: { label: 'I have the speaker\'s permission', attest: 'I confirm the speaker knows their voice recording will be used in this video, and has agreed to it.' },
-  synthetic: { label: 'AI-generated, not a real person', attest: 'I confirm this audio was made by AI and does not imitate a real person without permission.' },
-};
-
-export function AudioConsentFields({ value, onChange }: { value: ConsentDraft; onChange: (d: ConsentDraft) => void }) {
-  const group = useId();
-  return <fieldset className="pg-set"><legend>Whose voice is in this recording?</legend>
-    <div className="pg-choices">{(Object.keys(AUDIO_BASIS) as Basis[]).map((b) =>
-      <label key={b} className="pg-choice"><input type="radio" name={group} checked={value.basis === b} onChange={() => onChange({ ...value, basis: b, ticked: false })} />{AUDIO_BASIS[b].label}</label>)}</div>
-    {value.basis === 'permission' ? <Field label="Who gave permission, and when? (optional)"><input className="input" maxLength={300} value={value.note} onChange={(e) => onChange({ ...value, note: e.target.value })} /></Field> : null}
-    {value.basis ? <label className="pg-choice pg-attest"><input type="checkbox" checked={value.ticked} onChange={(e) => onChange({ ...value, ticked: e.target.checked })} />{AUDIO_BASIS[value.basis].attest}</label> : null}
-  </fieldset>;
+/** A cloned or borrowed voice can harm someone as much as a borrowed face, so both need an answer first. */
+function VoiceConsent({ name, action, onAgree }: { name: string; action: string; onAgree: (consent: Consent) => Promise<void> }) {
+  const [draft, setDraft] = useState(NO_CONSENT); const task = useTask(); const consent = consentFrom(draft);
+  return <form className="pg-form" onSubmit={(e) => { e.preventDefault(); if (consent) void task.run(() => onAgree(consent)); }}>
+    <p className="muted">{name}</p>
+    <ConsentFields subject="voice" value={draft} onChange={setDraft} />
+    {task.error ? <Notice tone="danger">{task.error}</Notice> : null}
+    <Button type="submit" variant="primary" disabled={!consent || task.busy}>{action}</Button>
+  </form>;
 }
 
-export function AudioButton({ scene }: { scene: Scene }) {
-  const { store, toast } = useApp(); const { state } = useEditor();
-  const [recording, setRecording] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [draft, setDraft] = useState<ConsentDraft>(NO_CONSENT);
-  const [saving, setSaving] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-
-  const attach = async (name: string, blob: Blob, audioConsent: Consent) => {
-    const asset = await store.addAsset({ kind: 'audio', name, blob });
-    state.updateScene(scene.id, { audioAssetId: asset.id, audioConsent });
+/** Two buttons in the script panel lead here, so the file picker and the windows are shared. */
+export function useSceneAudio(scene: Scene): { upload(): void; record(): void; dialogs: ReactNode } {
+  const { store, toast } = useApp(); const { state } = useEditor(); const [recording, setRecording] = useState(false); const [ready, setReady] = useState<{ name: string; blob: Blob } | null>(null); const input = useRef<HTMLInputElement>(null);
+  const attach = async (consent: Consent) => {
+    if (!ready) return;
+    const asset = await store.addAsset({ kind: 'audio', ...ready }); await store.assets.put({ ...asset, consent });
+    state.updateScene(scene.id, { audioAssetId: asset.id }); setReady(null);
   };
-  const closePending = () => { setPendingFile(null); setDraft(NO_CONSENT); setSaving(false); };
-  const confirmUpload = async () => {
-    const consent = consentFrom(draft);
-    if (!pendingFile || !consent || saving) return;
-    setSaving(true);
-    try { await attach(pendingFile.name, pendingFile, consent); closePending(); }
-    catch (e) { toast(messageOf(e)); setSaving(false); }
-  };
-
-  return <>
-    <Popover menu label="Add audio to this scene" title="Use your own recording instead of a generated voice" className="ed-faint" trigger={<><Mic size={13} />Audio</>}>{(close) => <>
-      <MenuItem icon={<Upload size={15} />} onClick={() => { close(); input.current?.click(); }}>Upload audio</MenuItem>
-      <MenuItem icon={<Mic size={15} />} onClick={() => { close(); setRecording(true); }}>Record your voice</MenuItem>
-    </>}</Popover>
+  return { upload: () => input.current?.click(), record: () => setRecording(true), dialogs: <>
     <input ref={input} type="file" accept="audio/*" hidden aria-label="Upload audio" onChange={(e) => {
       const file = e.target.files?.[0]; e.target.value = '';
-      if (file) checkAudio(file).then(() => { setDraft(NO_CONSENT); setPendingFile(file); }).catch((x: unknown) => toast(messageOf(x)));
+      if (file) checkAudio(file).then(() => setReady({ name: file.name, blob: file })).catch((x: unknown) => toast(messageOf(x)));
     }} />
-    <Modal title="Confirm permission for recording" open={pendingFile !== null} onClose={closePending}>
-      {pendingFile ? <div className="ed-stack">
-        <p className="muted">Before attaching <b>{pendingFile.name}</b>, confirm that you may use the voice in this recording.</p>
-        <AudioConsentFields value={draft} onChange={setDraft} />
-        <div className="ed-row ed-end">
-          <Button onClick={closePending}>Cancel</Button>
-          <Button variant="primary" disabled={!consentFrom(draft) || saving} onClick={() => void confirmUpload()}>Attach recording</Button>
-        </div>
-      </div> : null}
-    </Modal>
-    <Modal title="Record your voice" open={recording} onClose={() => setRecording(false)}>
-      <Recorder script={scene.script} onUse={async (blob, consent) => { await attach('Recording', blob, consent); setRecording(false); }} />
-    </Modal>
-  </>;
+    <Modal title="Record your voice" open={recording} onClose={() => setRecording(false)}><Recorder script={scene.script} onUse={async (blob) => { setRecording(false); setReady({ name: 'Recording', blob }); }} /></Modal>
+    <Modal title="Before you use this recording" open={ready !== null} onClose={() => setReady(null)}><VoiceConsent name={ready?.name ?? ''} action="Use this recording" onAgree={attach} /></Modal>
+  </> };
 }
 
 /** Shown in place of the voice when a scene uses a recording. */
 export function RecordingPill({ scene }: { scene: Scene }) {
-  const { state } = useEditor(); const { toast } = useApp(); const asset = useCollection('assets')?.find((a) => a.id === scene.audioAssetId);
+  const { state } = useEditor(); const { store, toast } = useApp(); const asset = useCollection('assets')?.find((a) => a.id === scene.audioAssetId); const [asking, setAsking] = useState(false);
   const key = `recording:${scene.id}`; const playing = usePlaying(key); const name = asset?.name ?? 'Recording';
-  const confirmed = hasValidConsent(scene.audioConsent);
-  const [confirming, setConfirming] = useState(false);
-  const [draft, setDraft] = useState<ConsentDraft>(NO_CONSENT);
-  const openConfirm = () => { setDraft(NO_CONSENT); setConfirming(true); };
-
-  return <>
-    <span className="ed-pill">
-      <button type="button" className="ed-mini" disabled={!asset} aria-label={playing ? 'Stop the recording' : 'Play the recording'} onClick={() => (playing ? stopSound() : asset && void playSound(key, asset.blob).catch((e: unknown) => toast(messageOf(e))))}>{playing ? <Pause size={13} /> : <Play size={13} />}</button>
-      {confirmed
-        ? <span className="ed-pill-name" title={`${name}. The script is used only for captions.`}><AudioLines size={12} aria-hidden="true" /> {name}</span>
-        : <button id={`ed-audio-fix-${scene.id}`} type="button" className="ed-pill-name" title="Confirm permission to use this recording" onClick={openConfirm}><TriangleAlert size={12} aria-hidden="true" /> {name}</button>}
-      <button type="button" className="ed-mini" aria-label="Remove the recording" title="Remove the recording and use a generated voice" onClick={() => { stopSound(); state.updateScene(scene.id, { audioAssetId: null, audioConsent: null }); }}><Trash2 size={12} /></button>
-    </span>
-    <Modal title="Confirm permission for recording" open={confirming} onClose={() => setConfirming(false)}>
-      <div className="ed-stack">
-        <p className="muted">This recording needs permission confirmation before the scene can be generated or exported.</p>
-        <AudioConsentFields value={draft} onChange={setDraft} />
-        <div className="ed-row ed-end">
-          <Button onClick={() => setConfirming(false)}>Cancel</Button>
-          <Button variant="primary" disabled={!consentFrom(draft)} onClick={() => {
-            const consent = consentFrom(draft);
-            if (consent) { state.updateScene(scene.id, { audioConsent: consent }); setConfirming(false); }
-          }}>Confirm</Button>
-        </div>
-      </div>
-    </Modal>
-  </>;
+  return <span className="ed-pill">
+    <span className="ed-pill-name" title={`${name}. The script is used only for captions.`}><AudioLines size={12} aria-hidden="true" /> {name}</span>
+    <button type="button" className="ed-mini" disabled={!asset} aria-label={playing ? 'Stop the recording' : 'Play the recording'} onClick={() => (playing ? stopSound() : asset && void playSound(key, asset.blob).catch((e: unknown) => toast(messageOf(e))))}>{playing ? <Pause size={13} /> : <Play size={13} />}</button>
+    {asset && !hasConsent(asset) ? <button type="button" className="ed-mini ed-bad" aria-label="Confirm whose voice this is" title="Confirm whose voice this is before you use it" onClick={() => setAsking(true)}><TriangleAlert size={13} /></button> : null}
+    <button type="button" className="ed-mini" aria-label="Remove the recording" title="Remove the recording and use a generated voice" onClick={() => { stopSound(); state.updateScene(scene.id, { audioAssetId: null }); }}><Trash2 size={12} /></button>
+    <Modal title="Whose voice is this?" open={asking} onClose={() => setAsking(false)}><VoiceConsent name={name} action="Confirm" onAgree={async (consent) => { await store.assets.put({ ...(asset as Asset), consent }); setAsking(false); }} /></Modal>
+  </span>;
 }
 
 type Phase = { kind: 'idle' } | { kind: 'recording'; since: number } | { kind: 'done'; blob: Blob; seconds: number };
@@ -123,9 +68,8 @@ function micError(e: unknown): string {
   if (name === 'NotReadableError') return 'Another app is using the microphone. Close it, then try again.';
   return messageOf(e);
 }
-function Recorder({ script, onUse }: { script: string; onUse: (blob: Blob, consent: Consent) => Promise<void> }) {
+function Recorder({ script, onUse }: { script: string; onUse: (blob: Blob) => Promise<void> }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' }); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [now, setNow] = useState(0);
-  const [attested, setAttested] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null); const open = useRef(true); const playing = usePlaying('recorder');
   const release = () => { recorder.current?.stream.getTracks().forEach((t) => t.stop()); recorder.current = null; };
   useEffect(() => { open.current = true; return () => { open.current = false; release(); stopSound(); }; }, []);
@@ -152,19 +96,12 @@ function Recorder({ script, onUse }: { script: string; onUse: (blob: Blob, conse
     {script.trim() ? <blockquote className="ed-read">{script}</blockquote> : <p className="muted">Tip: write your script first, so you can read it here while you record.</p>}
     {error ? <Notice tone="danger">{error}</Notice> : null}
     <p className="ed-clock" role="timer">{clock(phase.kind === 'recording' ? (now - phase.since) / 1000 : phase.kind === 'done' ? phase.seconds : 0)}</p>
-    {phase.kind === 'done' ? <label className="ed-check">
-      <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />
-      <span>I confirm this is my voice (or I have the speaker&apos;s permission) and agree to it being used in this video.</span>
-    </label> : null}
     <div className="ed-row">
       {phase.kind === 'recording' ? <Button variant="primary" onClick={() => recorder.current?.stop()}><Square size={15} />Stop</Button>
         : <Button variant={phase.kind === 'idle' ? 'primary' : 'default'} disabled={busy} onClick={() => void start()}><Mic size={15} />{phase.kind === 'done' ? 'Record again' : 'Start recording'}</Button>}
       {phase.kind === 'done' ? <>
         <IconButton outlined label={playing ? 'Stop' : 'Play the recording'} onClick={() => (playing ? stopSound() : void playSound('recorder', phase.blob).catch((e: unknown) => setError(messageOf(e))))}>{playing ? <Pause size={16} /> : <Play size={16} />}</IconButton>
-        <Button variant="primary" disabled={busy || !attested} onClick={() => {
-          setBusy(true);
-          onUse(phase.blob, { basis: 'self', attestedAt: Date.now() }).catch((e: unknown) => { setError(messageOf(e)); setBusy(false); });
-        }}>Use recording</Button>
+        <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); onUse(phase.blob).catch((e: unknown) => { setError(messageOf(e)); setBusy(false); }); }}>Use recording</Button>
       </> : null}
     </div>
     <p className="small muted">The recording stays in this browser until you generate. It is then sent to the AI source that animates the photo, if you chose one.</p>

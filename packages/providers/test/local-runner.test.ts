@@ -23,7 +23,7 @@ it('reports what is ready', async () => {
   expect((await local.check(setup({ [`GET ${API}/capabilities`]: caps({ voice: { available: true, maxChars: 400, notice: 'Amy: not for commercial use.' } }) }).ctx)).message).toMatch(/not for commercial use/);
 });
 it('takes its limits from the runner', async () => {
-  await local.check(setup().ctx);
+  await local.prepare!(setup().ctx);
   expect([local.voice!.maxChars, local.talkingPhoto!.minSeconds, local.talkingPhoto!.maxSeconds]).toEqual([400, 2, 12]);
 });
 it('lists voices and speaks', async () => {

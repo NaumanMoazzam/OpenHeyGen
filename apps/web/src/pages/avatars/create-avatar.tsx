@@ -1,62 +1,91 @@
-import type { Avatar } from '@openheygen/contracts';
-import { Button, Field, Notice, Segmented } from '@openheygen/ui-theme';
-import { ImagePlus, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import type { Avatar, VoiceChoice } from '@openheygen/contracts';
+import { Button, Field, Notice } from '@openheygen/ui-theme';
+import { ArrowLeft, AudioLines, CircleUserRound, ImagePlus, PenLine, Sparkles, UserRound, Video } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../services.tsx';
+import { StubButton } from '../../stubs/ui.tsx';
 import { money } from '../common/format.ts';
 import { cleanPicture, PICTURE_TYPES } from '../common/photo.ts';
 import { DataNote, SetupNotice, sourceState } from '../common/sources.tsx';
 import { progressText, useTask } from '../common/use-task.ts';
+import { VoiceDialog } from '../voices/dialog.tsx';
+import { PhotoScene } from './art.tsx';
 import { ConsentFields, consentFrom, NO_CONSENT } from './consent.tsx';
+import { Pop } from './pop.tsx';
+import './avatars.css';
 
-type Source = 'upload' | 'generate';
 /** Below this a face has too little detail to animate. */
 const MIN_SIDE = 256;
-export function CreateAvatar({ saveLabel, onSaved }: { saveLabel: string; onSaved: (a: Avatar) => void | Promise<void> }) {
-  const app = useApp();
-  const [source, setSource] = useState<Source>('upload'); const [photo, setPhoto] = useState<Blob | null>(null); const [name, setName] = useState('');
+const MAX_SCRIPT = 2000;
+const SAMPLE = 'Hello, and welcome. In the next minute I will show you one idea, why it matters, and one thing you can try today.';
+export interface FirstVideo { script: string; voice: VoiceChoice | null }
+/** first = the words to start with. who = the photo is there, now its name and the permission. */
+type Step = 'first' | 'generate' | 'who';
+
+/** The picture at the left, the questions at the right. withScript also asks for the first words and a voice. */
+export function CreateAvatar({ withScript = false, startsVideo = false, begin = 'first', onSaved }: { withScript?: boolean; startsVideo?: boolean; begin?: 'first' | 'generate'; onSaved: (a: Avatar, first: FirstVideo) => void | Promise<void> }) {
+  const app = useApp(); const file = useRef<HTMLInputElement>(null);
+  const [step, setStep] = useState<Step>(begin); const [made, setMade] = useState(false); const [photo, setPhoto] = useState<Blob | null>(null); const [name, setName] = useState('');
   const [consent, setConsent] = useState(NO_CONSENT); const [prompt, setPrompt] = useState(''); const [over, setOver] = useState(false);
+  const [script, setScript] = useState(''); const [voice, setVoice] = useState<VoiceChoice | null>(null); const [choosing, setChoosing] = useState(false);
   const [url, setUrl] = useState<string>();
   useEffect(() => { if (!photo) return setUrl(undefined); const u = URL.createObjectURL(photo); setUrl(u); return () => URL.revokeObjectURL(u); }, [photo]);
   const making = useTask(); const saving = useTask();
   const image = app.bound('image'); const face = sourceState(app, 'talking-photo');
 
-  const change = (s: Source) => { making.cancel(); setSource(s); setPhoto(null); setConsent(NO_CONSENT); };
   // A new photo is a new person, so it needs a new confirmation.
-  const accept = (b: Blob | undefined) => { if (b) { setPhoto(b); setConsent(NO_CONSENT); } };
-  const upload = (file: File | undefined) => { if (file) void making.run(() => cleanPicture(file, { minSide: MIN_SIDE })).then(accept); };
+  const accept = (b: Blob | undefined, generated: boolean) => { if (b) { setPhoto(b); setMade(generated); setConsent(NO_CONSENT); setStep('who'); } };
+  const upload = (picked: File | undefined) => { if (picked) void making.run(() => cleanPicture(picked, { minSide: MIN_SIDE })).then((b) => accept(b, false)); };
   const generate = () => making.run(async (ctx) => {
     const stage = image?.adapter.image;
     if (!image || !stage) throw new Error('Choose an image source in AI sources first.');
-    const made = await stage.create({ prompt: `Photo portrait of a fictional adult who does not exist. Head and shoulders, facing the camera, mouth closed, even light, plain background. ${prompt.trim()}`, aspect: '1:1' }, { credentials: image.credentials, ...ctx });
-    return cleanPicture(made.image);
-  }).then(accept);
+    const result = await stage.create({ prompt: `Photo portrait of a fictional adult who does not exist. Head and shoulders, facing the camera, mouth closed, even light, plain background. ${prompt.trim()}`, aspect: '1:1' }, { credentials: image.credentials, ...ctx });
+    return cleanPicture(result.image);
+  }).then((b) => accept(b, true));
   const save = () => saving.run(async () => {
     const agreed = consentFrom(consent);
     if (!photo || !agreed) return;
     const asset = await app.store.addAsset({ kind: 'image', name: name.trim(), blob: photo });
     const avatar: Avatar = { id: crypto.randomUUID(), name: name.trim(), photoAssetId: asset.id, consent: agreed, createdAt: Date.now() };
     await app.store.avatars.put(avatar);
-    await onSaved(avatar);
+    await onSaved(avatar, { script: script.trim(), voice });
   });
   const missing = !photo ? 'Add a photo to continue.' : !name.trim() ? 'Give the avatar a name.' : !consent.basis ? 'Say who is in the photo.' : !consent.ticked ? 'Tick the box to confirm.' : null;
+  const next = () => { if (photo) setStep('who'); else file.current?.click(); };
+  const back = () => { making.cancel(); setStep('first'); };
+  const trouble = <>{making.error ? <Notice tone="danger">{making.error}</Notice> : null}{making.warning ? <Notice tone="warn">{making.warning}</Notice> : null}</>;
 
-  return <form className="pg-form" onSubmit={(e) => { e.preventDefault(); if (!missing) void save(); }}>
-    <Segmented label="Where the photo comes from" value={source} onChange={change} options={[{ value: 'upload', label: 'Upload a photo' }, { value: 'generate', label: 'Generate a person' }]} />
-    {source === 'upload' ? <label className={`pg-drop ${over ? 'pg-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
-      {url ? <img src={url} alt="Your photo" /> : <ImagePlus size={26} aria-hidden="true" />}
-      <b>{making.busy ? 'Preparing the photo...' : photo ? 'Choose a different photo' : 'Choose a photo, or drop one here'}</b><span className="small muted">JPEG, PNG or WebP, up to 20 MB. Location and camera details are removed.</span>
-      <input type="file" className="sr-only" accept={PICTURE_TYPES.join(',')} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>
-      : <><SetupNotice stage="image" purpose="Generating a person" />
-        {image ? <><Field label="Describe a made-up person" help="Do not name or describe a real person."><textarea className="input" rows={3} maxLength={1000} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="A friendly science teacher in her fifties, green cardigan" /></Field>
-          <div className="pg-row"><Button disabled={!prompt.trim() || making.busy} onClick={() => void generate()}><Sparkles size={16} />{photo ? 'Generate another' : 'Generate picture'}</Button>{making.busy ? <Button variant="quiet" onClick={making.cancel}>Cancel</Button> : null}
-            <span className="small muted" aria-live="polite">{making.busy ? progressText(making.progress, 'Working...') : `Cost: ${money(image.adapter.image?.estimate() ?? { usd: null, note: 'not known' })}`}</span></div><DataNote stage="image" /></> : null}
-        {url ? <div className="pg-drop pg-static"><img src={url} alt="Generated person" /></div> : null}</>}
-    {making.error ? <Notice tone="danger">{making.error}</Notice> : null}
-    {photo ? <><Field label="Name"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <ConsentFields key={source} value={consent} onChange={setConsent} {...(source === 'generate' ? { only: 'synthetic' as const } : {})} />
-      {face.kind !== 'none' ? <p className="small muted">The photo stays in this browser until you create a video. Then {face.provider.manifest.name} is used. {face.provider.manifest.dataSent}</p> : null}</> : null}
-    {saving.error ? <Notice tone="danger">{saving.error}</Notice> : null}
-    <div className="pg-row"><Button type="submit" variant="primary" disabled={Boolean(missing) || saving.busy}>{saveLabel}</Button>{missing ? <span className="small muted">{missing}</span> : null}</div>
-  </form>;
+  return <div className="mk"><form className="mk-in" onSubmit={(e) => { e.preventDefault(); if (step === 'who' ? !missing : step === 'first') { if (step === 'who') void save(); else next(); } }}>
+    <label className={`mk-pic ${over ? 'mk-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
+      {url ? <img src={url} alt={made ? 'Generated person' : 'Your photo'} /> : <PhotoScene />}
+      <span className="mk-hint"><b>{making.busy ? 'Preparing the photo...' : photo ? 'Choose a different photo' : 'Choose a photo, or drop one here'}</b>{url ? null : <small>JPEG, PNG or WebP, up to 20 MB. Location and camera details are removed.</small>}</span>
+      <i><ImagePlus size={16} aria-hidden="true" /></i>
+      <input ref={file} type="file" className="sr-only" accept={PICTURE_TYPES.join(',')} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} /></label>
+    <div className="mk-form"><h2>Create your<em>own avatar</em></h2>
+      <p>Add one photo of yourself, or of someone who agreed, and it will speak the words you write.</p>
+      <div className={`mk-card mk-${step}`}>
+        {step === 'first' ? <>{withScript ? <label className="mk-script"><span>Your script</span><textarea maxLength={MAX_SCRIPT} value={script} onChange={(e) => setScript(e.target.value)} placeholder="Write the first words of your video..." /></label>
+          : <div className="mk-script"><span>Photos that work well</span><ul><li>One person, looking at the camera.</li><li>Head and shoulders in view, mouth closed.</li><li>Even light, with nothing over the mouth.</li><li>At least 512 pixels on each side.</li></ul></div>}
+          {trouble}
+          {withScript ? <div className="mk-under"><button type="button" onClick={() => setScript(SAMPLE)}><PenLine size={14} aria-hidden="true" />Sample script</button><small aria-label={`${script.length} of ${MAX_SCRIPT} characters`}>{script.length}/{MAX_SCRIPT}</small></div> : null}
+          <div className="mk-chips">
+            {withScript ? <div><span>Voice</span><button type="button" className="mk-chip" aria-haspopup="dialog" aria-label={voice ? `Voice: ${voice.name}` : 'Choose a voice'} onClick={() => setChoosing(true)}><AudioLines size={16} aria-hidden="true" /><b>{voice?.name ?? 'Any voice'}</b></button></div> : null}
+            <div><span>Presenter</span><Pop label="Where your avatar comes from" align="start" className="mk-chip mk-dashed" trigger={<><CircleUserRound size={16} aria-hidden="true" /><b>{name.trim() || 'Your avatar'}</b></>}>{(close) => <div className="ppl-menu">
+              <button type="button" onClick={() => { close(); file.current?.click(); }}><ImagePlus size={18} aria-hidden="true" />Upload a photo</button>
+              <button type="button" onClick={() => { close(); setStep('generate'); }}><Sparkles size={18} aria-hidden="true" />Generate a person</button>
+              <StubButton stub="avatar-from-video"><Video size={18} aria-hidden="true" />Learn from a video</StubButton></div>}</Pop></div></div></>
+          : <button type="button" className="mk-back" onClick={back}><ArrowLeft size={14} aria-hidden="true" />{withScript ? 'Back to the script' : 'Back'}</button>}
+        {step === 'generate' ? <><SetupNotice stage="image" purpose="Generating a person" />
+          {image ? <><Field label="Describe a made-up person" help="Do not name or describe a real person."><textarea className="input" rows={3} maxLength={1000} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="A friendly science teacher in her fifties, green cardigan" /></Field>
+            <p className="small muted" aria-live="polite">{making.busy ? progressText(making.progress, 'Working...') : `Cost: ${money(image.adapter.image?.estimate() ?? { usd: null, note: 'not known' })}`}</p><DataNote stage="image" /></> : null}{trouble}</> : null}
+        {step === 'who' ? <>{trouble}<Field label="Name"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <ConsentFields key={String(made)} value={consent} onChange={setConsent} {...(made ? { only: 'synthetic' as const } : {})} />
+          {face.kind !== 'none' ? <p className="small muted">Saving keeps the photo in this browser. What {face.provider.manifest.name} is sent when you create a video: {face.provider.manifest.dataSent}</p> : null}
+          {made ? <button type="button" className="mk-back" onClick={() => setStep('generate')}><UserRound size={14} aria-hidden="true" />Generate another person</button> : null}</> : null}
+      </div>
+      {saving.error ? <Notice tone="danger">{saving.error}</Notice> : null}
+      {step === 'first' ? <button type="submit" className="mk-go">{photo ? 'Continue' : 'Create my avatar'}</button>
+        : step === 'generate' ? making.busy ? <Button className="mk-go mk-plain" onClick={making.cancel}>Cancel</Button> : <button type="button" className="mk-go" disabled={!image || !prompt.trim()} onClick={() => void generate()}>Generate picture</button>
+          : <><button type="submit" className="mk-go" disabled={Boolean(missing) || saving.busy}>{startsVideo || script.trim() || voice ? 'Save and start a video' : 'Save avatar'}</button>{missing ? <p className="mk-missing">{missing}</p> : null}</>}</div>
+  </form>{withScript ? <VoiceDialog open={choosing} value={voice} onClose={() => setChoosing(false)} onPick={(v) => { setVoice(v); setChoosing(false); }} /> : null}</div>;
 }

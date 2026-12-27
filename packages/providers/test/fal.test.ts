@@ -24,7 +24,6 @@ it('uploads, queues, polls and downloads', async () => {
   const t = animate({}, { motionPrompt: 'waves' });
   expect((await settle(t.run)).video.size).toBe(50);
   expect(t.to(`POST ${Q}`)[0]!.body).toEqual({ image_url: 'https://v3b.fal.media/files/b/photo.jpeg', audio_url: 'https://v3b.fal.media/files/b/voice.wav', resolution: '480p' });
-  expect(t.progress[0]!.note).toMatch(/not used/);
   expect(t.to('POST https://rest.fal.ai')[0]!.headers.get('x-fal-object-lifecycle')).toBe('{"expiration_duration_seconds":86400}');
 });
 it('sends the key to fal APIs only, never to file hosts', async () => {

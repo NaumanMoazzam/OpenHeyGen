@@ -1,22 +1,31 @@
 /** The canvas. Pixels come from drawFrame. Selection is a transparent layer on top. */
 import { FRAME_SIZE, type SceneElement, type TextElement } from '@openheygen/contracts';
 import { avatarBox, drawFrame, FRAME_FONT_FAMILY } from '@openheygen/studio-core';
-import { IconButton, Segmented } from '@openheygen/ui-theme';
-import { AlignCenter, AlignLeft, AlignRight, Trash2 } from 'lucide-react';
+import { Maximize2, Minus, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { ColorField } from './controls.tsx';
 import { useEditor, usePlayer } from './context.tsx';
-import { fit, HANDLES, move, resize, type Box, type Handle } from './geometry.ts';
+import { clamp, fit, HANDLES, move, resize, type Box, type Handle } from './geometry.ts';
+import { percent } from './controls.tsx';
+import { MenuItem, Popover } from './menu.tsx';
 import { AVATAR } from './state.ts';
+import { AvatarToolbar, ElementToolbar } from './toolbar.tsx';
 
+const MIN_ZOOM = 0.25; const MAX_ZOOM = 2; const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2];
 const SNAP_PX = 7; const DRAG_PX = 3;
 interface Item { id: string; name: string; box: Box; element: SceneElement | null }
+
+/** Pictures and the avatar keep their shape, so they get corners only. On a thin box, eight handles would hide the text. */
+function handlesFor({ element, box }: Item, height: number): Handle[] {
+  if (!element || element.type === 'image') return HANDLES.filter((h) => h.length === 2);
+  return box.h * height < 40 ? ['w', 'e', 'se'] : HANDLES;
+}
 
 export function Stage() {
   const ed = useEditor(); const { state, player, live, scene, sceneIndex, images, project, timeline } = ed;
   const frame = FRAME_SIZE[project.aspect];
   const area = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [fitted, setFitted] = useState({ width: 0, height: 0 }); const [zoom, setZoom] = useState<number | null>(null); const centre = useRef({ x: 0.5, y: 0.5 });
+  const size = zoom === null ? fitted : { width: Math.round(frame.width * zoom), height: Math.round(frame.height * zoom) }; const shown = size.width / frame.width;
   const [editing, setEditing] = useState<string | null>(null);
   const [guides, setGuides] = useState({ x: false, y: false });
   const playing = usePlayer(player, (s) => s.playing || s.loading);
@@ -25,17 +34,28 @@ export function Stage() {
 
   useLayoutEffect(() => {
     const el = area.current; if (!el) return;
-    const measure = () => setSize(fit(frame.width / frame.height, el.clientWidth, el.clientHeight));
+    // The outer size, so scroll bars that come and go do not change it.
+    const measure = () => { const s = getComputedStyle(el); const px = (v: string) => parseFloat(v) || 0; setFitted(fit(frame.width / frame.height, el.offsetWidth - px(s.paddingLeft) - px(s.paddingRight), el.offsetHeight - px(s.paddingTop) - px(s.paddingBottom))); };
     measure(); const watch = new ResizeObserver(measure); watch.observe(el); return () => watch.disconnect();
   }, [frame.width, frame.height]);
+  // Zooming keeps the same point in the middle.
+  useLayoutEffect(() => {
+    const el = area.current; if (!el) return; if (zoom === null) centre.current = { x: 0.5, y: 0.5 };
+    const { x, y } = centre.current; el.scrollLeft = x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = y * el.scrollHeight - el.clientHeight / 2;
+  }, [zoom, size.width]);
+  const step = (by: 1 | -1) => { const now = Math.round(shown * 100); setZoom(clamp(by > 0 ? Math.floor(now / 10) * 10 + 10 : Math.ceil(now / 10) * 10 - 10, MIN_ZOOM * 100, MAX_ZOOM * 100) / 100); };
   useEffect(() => { player.canvas = canvas.current; return () => { player.canvas = null; }; }, [player]);
   useEffect(() => { setEditing((id) => (id === ed.snap.elementId ? id : null)); }, [ed.snap.elementId]);
 
   // Text being typed is shown by the box on top, so it is left out of the picture.
   const drawn = useMemo(() => (editing ? { ...live, scenes: live.scenes.map((s) => (s.id === scene.id ? { ...s, elements: s.elements.map((e) => (e.id === editing ? { ...e, hidden: true } : e)) } : s)) } : live), [live, editing, scene.id]);
+  // The last picture may lack the text that was being edited, so paint again after editing even if nothing changed.
+  const partial = useRef(false);
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
-    if (ctx && time >= 0 && (editing || !player.paints(live))) drawFrame(ctx, drawn, sceneIndex, time, images);
+    if (time < 0) { partial.current = false; return; }
+    const paint = editing !== null || partial.current || !player.paints(live); partial.current = editing !== null;
+    if (ctx && paint) drawFrame(ctx, drawn, sceneIndex, time, images);
   }, [drawn, live, sceneIndex, time, images, player, editing, project.aspect]);
 
   const length = (timeline.sceneStarts[sceneIndex + 1] ?? timeline.duration) - (timeline.sceneStarts[sceneIndex] ?? 0);
@@ -91,8 +111,8 @@ export function Stage() {
   const selected = items.find((i) => i.id === ed.snap.elementId);
 
   return <div className="ed-stage" onPointerDown={() => state.select(scene.id)}>
-    <div className="ed-toolbar-row" onPointerDown={(e) => e.stopPropagation()}>{ed.element && !playing ? <Toolbar element={ed.element} /> : null}</div>
-    <div ref={area} className="ed-area">
+    <div className="ed-toolbar-row" onPointerDown={(e) => e.stopPropagation()}>{playing ? null : ed.element ? <ElementToolbar key={ed.element.id} element={ed.element} /> : selected && !selected.element ? <AvatarToolbar /> : null}</div>
+    <div ref={area} className="ed-area" onScroll={(e) => { const el = e.currentTarget; centre.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }; }}>
       <div className="ed-frame" style={{ width: size.width, height: size.height }}>
         <canvas ref={canvas} width={frame.width} height={frame.height} role="img" aria-label={`Scene ${sceneIndex + 1}`} />
         {playing ? null : <div className="ed-overlay">
@@ -102,11 +122,19 @@ export function Stage() {
             onPointerDown={(e) => drag(e, item)} onFocus={(e) => { if (e.target === e.currentTarget) state.select(scene.id, item.id); }} onKeyDown={(e) => keys(e, item)}
             onDoubleClick={() => { if (item.element?.type === 'text') setEditing(item.id); else if (!item.element) ed.openTool('avatar'); }}>
             {editing === item.id && item.element?.type === 'text' ? <InlineText element={item.element} scale={size.width / frame.width} onDone={() => setEditing(null)} />
-              : item === selected ? HANDLES.filter((h) => h.length === 2 || (item.element && item.element.type !== 'image')).map((h) => <i key={h} className={`ed-handle ${h}`} onPointerDown={(e) => drag(e, item, h)} />) : null}
+              : item === selected ? handlesFor(item, size.height).map((h) => <i key={h} className={`ed-handle ${h}`} onPointerDown={(e) => drag(e, item, h)} />) : null}
+            {item === selected && item.element && editing !== item.id ? <span className="ed-size" aria-hidden="true">{Math.round(item.box.w * frame.width)} x {Math.round(item.box.h * frame.height)}</span> : null}
           </div>)}
           {guides.x ? <i className="ed-guide x" /> : null}{guides.y ? <i className="ed-guide y" /> : null}
         </div>}
       </div>
+    </div>
+    <div className="ed-zoom" role="group" aria-label="Zoom" onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" aria-label="Zoom out" title="Zoom out" disabled={shown <= MIN_ZOOM + 0.001} onClick={() => step(-1)}><Minus size={14} /></button>
+      <Popover menu label={`Zoom, ${percent(shown)}`} className="ed-zoom-now" width={130} trigger={percent(shown)}>{(close) => <>
+        <MenuItem checked={zoom === null} onClick={() => { setZoom(null); close(); }}>Fit</MenuItem>{ZOOMS.map((z) => <MenuItem key={z} checked={zoom === z} onClick={() => { setZoom(z); close(); }}>{percent(z)}</MenuItem>)}</>}</Popover>
+      <button type="button" aria-label="Zoom in" title="Zoom in" disabled={shown >= MAX_ZOOM - 0.001} onClick={() => step(1)}><Plus size={14} /></button>
+      <button type="button" aria-label="Fit the canvas" title="Fit the canvas" disabled={zoom === null} onClick={() => setZoom(null)}><Maximize2 size={12} /></button>
     </div>
     <p id="ed-canvas-help" className="sr-only">Arrow keys move it, with Shift for bigger steps and Alt to resize. Enter edits, Delete removes.</p>
   </div>;
@@ -115,26 +143,13 @@ export function Stage() {
 function InlineText({ element, scale, onDone }: { element: TextElement; scale: number; onDone: () => void }) {
   const { state, scene } = useEditor(); const before = useRef(element.text);
   const pad = element.background ? element.size * 0.35 * scale : 0;
-  return <textarea className="ed-inline" aria-label="Edit text" autoFocus value={element.text} onFocus={(e) => e.target.select()} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+  return <textarea className="ed-inline" data-doc aria-label="Edit text" autoFocus value={element.text} onFocus={(e) => e.target.select()} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
     style={{ color: element.color, background: element.background, fontSize: element.size * scale, fontWeight: element.weight, textAlign: element.align, fontFamily: FRAME_FONT_FAMILY, padding: pad }}
     onChange={(e) => state.updateElement(scene.id, element.id, { text: e.target.value }, { key: `text:${element.id}` })} onBlur={onDone}
     onKeyDown={(e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return;
       e.stopPropagation();
       if (e.key === 'Escape') { state.updateElement(scene.id, element.id, { text: before.current }, { key: `text:${element.id}` }); onDone(); }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onDone();
     }} />;
-}
-
-function Toolbar({ element: e }: { element: SceneElement }) {
-  const { state, scene } = useEditor();
-  const set = (patch: Partial<SceneElement>, key: string) => state.updateElement(scene.id, e.id, patch, { key: `${key}:${e.id}` });
-  return <div className="ed-toolbar" role="toolbar" aria-label={`${e.name} options`}>
-    {e.type !== 'image' ? <ColorField compact label={e.type === 'text' ? 'Text colour' : 'Shape colour'} value={e.color} onChange={(color) => set({ color }, 'color')} /> : null}
-    {e.type === 'text' ? <>
-      <label className="ed-size"><span className="sr-only">Text size</span><input type="number" className="input" min={10} max={300} value={e.size} onChange={(ev) => { const size = Math.round(Number(ev.target.value)); if (size > 0) set({ size: Math.min(300, size) }, 'size'); }} /></label>
-      <label><span className="sr-only">Text weight</span><select className="input" value={e.weight} onChange={(ev) => set({ weight: Number(ev.target.value) as TextElement['weight'] }, 'weight')}><option value={400}>Regular</option><option value={600}>Bold</option><option value={800}>Heavy</option></select></label>
-      <Segmented label="Align text" value={e.align} onChange={(align) => set({ align }, 'align')} options={[{ value: 'left', title: 'Align left', label: <AlignLeft size={15} /> }, { value: 'center', title: 'Align centre', label: <AlignCenter size={15} /> }, { value: 'right', title: 'Align right', label: <AlignRight size={15} /> }]} />
-    </> : null}
-    <IconButton label={`Delete ${e.name}`} onClick={() => state.removeElement(scene.id, e.id)}><Trash2 size={16} /></IconButton>
-  </div>;
 }

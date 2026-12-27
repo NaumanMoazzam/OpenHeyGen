@@ -131,9 +131,6 @@ function roundRect(ctx: Ctx, r: Rect, radius: number): void {
   ctx.beginPath(); ctx.roundRect(r.x, r.y, r.width, r.height, clamp(radius, 0, Math.min(r.width, r.height) / 2));
 }
 
-/** Visible disclosure text drawn when project.aiLabel is enabled (default). */
-export const AI_LABEL_TEXT = 'AI-generated';
-
 /** timeSec counts from the start of this scene. The frame fills the whole canvas, whatever its size. */
 export function drawFrame(ctx: CanvasRenderingContext2D, project: Project, sceneIndex: number, timeSec: number, images: FrameImages): void {
   const frame = FRAME_SIZE[project.aspect];
@@ -141,7 +138,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, project: Project, scene
   ctx.save();
   ctx.setTransform(ctx.canvas.width / frame.width, 0, 0, ctx.canvas.height / frame.height, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#101814'; ctx.fillRect(0, 0, frame.width, frame.height);
+  ctx.fillStyle = '#191919'; ctx.fillRect(0, 0, frame.width, frame.height);
   if (scene) {
     drawBackground(ctx, scene, frame, images);
     const avatar = ready(images, avatarKey(sceneIndex));
@@ -160,26 +157,15 @@ export function drawFrame(ctx: CanvasRenderingContext2D, project: Project, scene
   ctx.restore();
 }
 
+export const AI_LABEL = 'AI-generated';
+/** Painted last, so nothing in the project can cover it. */
 function drawAiLabel(ctx: Ctx, frame: Size): void {
-  const size = Math.max(15, Math.round(Math.min(frame.width, frame.height) * 0.022));
-  const padX = Math.round(size * 0.62);
-  const padY = Math.round(size * 0.36);
-  const margin = Math.round(size * 0.9);
+  const size = Math.round(Math.min(frame.width, frame.height) * 0.03); const pad = size * 0.55; const at = size * 0.9;
   ctx.save();
-  ctx.font = font(600, size);
-  const textWidth = ctx.measureText(AI_LABEL_TEXT).width;
-  const width = textWidth + padX * 2;
-  const height = size + padY * 2;
-  const x = frame.width - width - margin;
-  const y = frame.height - height - margin;
-  ctx.fillStyle = 'rgba(12, 20, 16, 0.72)';
-  roundRect(ctx, { x, y, width, height }, height / 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.direction = 'ltr';
-  ctx.fillText(AI_LABEL_TEXT, x + padX, y + height / 2);
+  ctx.font = `600 ${size}px ${FRAME_FONT_FAMILY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const box = { x: at, y: at, width: ctx.measureText(AI_LABEL).width + pad * 2, height: size * 1.7 };
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)'; roundRect(ctx, box, size * 0.4); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillText(AI_LABEL, box.x + pad, box.y + box.height / 2);
   ctx.restore();
 }
 

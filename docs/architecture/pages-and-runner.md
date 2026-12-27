@@ -1,46 +1,65 @@
-# GitHub Pages and Local Runner
+# GitHub Pages and the runner
 
-Checked on 2026-12-25. Companions: [ARCHITECTURE.md](../../ARCHITECTURE.md), [apps/runner/README.md](../../apps/runner/README.md).
+## What works where
 
-## 1. Two hosts, two runner profiles
-
-| Capability | Static Pages alone | Runner (`personal` profile, v1 `works`) | Runner (`server` profile, v2b-1 `plan`) |
-|---|---|---|---|
-| Network binding & auth | Static HTTPS site | `127.0.0.1:7717` only, `Host`/`Origin` check, single `0600` bearer token | TLS reverse proxy, `accounts` & workspace RBAC required (refuses startup with a shared token) |
-| Studio, templates, brand, backups | Yes (browser IndexedDB) | Yes (serves identical web build) | Yes (Postgres + object store) |
-| Vendor stages (ImagineArt, fal, ElevenLabs, OpenAI-compatible) | Yes (direct browser HTTPS) | Yes | Yes (keys stay server-side) |
-| CORS-blocked vendors (Replicate) & local plugins | No | Yes | Yes |
-| Export | Browser `MediaRecorder` up to 720p | Browser `MediaRecorder` in v1; 1080p+ runner render in v2a | Server worker queue |
-| Continues when browser tab closes | Remote vendor finishes; next steps pause | Local job finishes; multi-step orchestration pauses until v2a | Yes |
-| Multi-user teams, share links, webhooks, enforced moderation | No | No | Yes |
-
-**Docker note for v2:** Inside a container, binding `127.0.0.1` blocks host port-forwarding. In `docker compose` (`personal` profile), the container binds `0.0.0.0` internally while Compose publishes `127.0.0.1:7717:7717` on the host.
-
-## 2. Browser export codecs (`works`)
-
-`packages/studio-core/src/render.ts` (`pickRecordingType`) probes `MediaRecorder.isTypeSupported` in priority order:
-
-| Browser / OS | Typical export container | Notes |
+| | GitHub Pages alone | With the runner |
 |---|---|---|
-| Chrome / Edge on macOS & Windows | `video/mp4` (H.264 + AAC) | Preferred; widest editor and social-platform support. |
-| Safari (current macOS / iOS) | `video/mp4` (H.264 + AAC) | Requires user gesture to unlock `AudioContext` (handled in `render.ts`). |
-| Firefox (all OSes) & Chromium on desktop Linux | `video/webm` (VP9/VP8 + Opus) | AAC encoding is often absent; `webm.ts` patches EBML duration so scrubbing works everywhere. Keep tab visible during real-time export. |
+| All pages, projects, brand kits, templates | Yes, in this browser | Yes |
+| Voice and talking photo through an online source | Yes, with your key | Yes, with your key |
+| Export | 720p, in real time | The same today. Faster and larger is a plan |
+| Voices and models on your computer | No | Yes, through plugins |
+| Work goes on after you close the tab | A job at an online source goes on. The next steps wait for you | The same today |
+| Accounts, share links, webhooks, public API | No | Plan, server version only |
+| Enforced safety checks | No | Plan, server version only |
 
-v2a adds guaranteed MP4 output on the runner for Linux/Firefox users.
+## GitHub Pages
 
-## 3. Browser-to-vendor CORS and API key protection
+- It serves files only. It cannot run models, hide a key or set security headers. The security policy is written into the page instead, and allows only our own scripts.
+- The limits are 1 GB for the site and a soft limit of 100 GB of traffic a month.
+- GitHub says Pages is not meant for running an online business or for sensitive transactions. A paid hosted version must live elsewhere.
+- All project sites of one account share one address, such as `yourname.github.io`, so they can read each other's browser storage. Use your own domain, or a separate organisation with only this site.
+- The page may connect to any `https` address, so that people can add their own server. If a bad script got into our build, it could send keys anywhere. A build that allows only a fixed list of services is a plan.
 
-- **Preflight checks (2026-12-25 from a `github.io` origin):** fal storage-upload, queue, status, and CDN media URLs returned `access-control-allow-origin`; ElevenLabs, OpenAI, and ImagineArt generate/upload-start endpoints passed preflight. Stage 0 still requires one real paid ImagineArt upload + video download smoke test because ImagineArt's upload host is dynamically issued per key.
-- **Key hygiene:** ImagineArt, ElevenLabs, and fal all advise against shipping keys in client code. When a user supplies their own key on Pages:
-  - Keys live in `sessionStorage` by default (`apps/web/src/settings.ts`) and vanish when the tab closes.
-  - `"Remember on this device"` writes plain text to `localStorage` and warns against shared computers.
-  - CSP restricts `script-src 'self'`, while `connect-src https:` remains open so users can connect custom OpenAI-compatible servers. For locked-down deployments, publish under a dedicated custom domain or GitHub organization (avoiding shared `*.github.io` origin storage) and restrict ImagineArt keys by HTTP origin, model, spend cap, and expiry.
-- **Connecting HTTPS Pages to localhost:** Opening `http://127.0.0.1:7717` directly works in every browser. Calling `127.0.0.1` from an `https://` page triggers Local Network Access permission prompts in Chrome 142+ and Firefox 153+, and remains unreliable in Safari (WebKit bug 171934).
+## Which file the export makes
 
-## 4. Plugin sandboxing and local hardware requirements
+The browser records the video, so the browser decides. `packages/studio-core/src/render.ts` asks for MP4 first.
 
-- **v1 plugin security boundary:** `apps/runner/src/run.mjs` spawns plugins without a shell, strips unapproved environment variables, validates magic bytes on outputs, and wipes per-job temp folders, **but plugins still run as the logged-in OS user with network and filesystem access.** Only install trusted plugins in `apps/runner/plugins.local`. v2a runs local workers inside root-read-only, `--network=none` containers mounting only the single job directory, with weight downloads performed as a separate audited install command.
-- **GPU memory release (`plan` for v2a):** The v2a Python worker kit requires `load()`, `run()`, and **`unload()`** (falling back to process termination) plus conformance checks verifying VRAM returns to baseline so an 8 GB TTS worker and a 12 GB face worker can share one 16 GB card sequentially.
-- **Realistic v2a local hardware & disk profile:**
-  - **OS & GPU:** Linux or Windows WSL2 with NVIDIA CUDA 12.1+. macOS has no CUDA path for EchoMimicV3/LongCat/X-Dub and should use hosted providers or CPU speech (`macos-say` / Kokoro).
-  - **Disk space:** Full local suite weights total roughly **85 GB** before containers (EchoMimicV3 + Wan2.1 base + wav2vec2 ~28 GB, VoxCPM2 ~5 GB, X-Dub ~30 GB, Hy-MT3-7B ~15 GB, Whisper/helpers ~7 GB; LongCat 1.6 adds ~161 GB if opted in). `docker compose up` in v2a starts with **zero** pre-downloaded weights and checks free disk space before each user-selected model download.
+| Browser | Usual result |
+|---|---|
+| Chrome and Edge on macOS and Windows | MP4 |
+| Safari | MP4 |
+| Firefox, and Chromium on Linux | WebM. The app adds the missing length, so players can seek |
+
+Keep the tab visible while it records. MP4 for everyone comes with export in the runner (v1.2).
+
+## The runner
+
+It is one Node program with nothing to install. The [runner guide](../../apps/runner/README.md) covers use and plugins.
+
+- It listens on `127.0.0.1` only, needs a private token for every call, and accepts only named websites.
+- Open it at the address it prints. It serves the same app, so that always works. Using it from a hosted page is an extra: Chrome (from version 142) and Firefox (from version 153) ask first, and Safari may refuse.
+- **A plugin is a program with full access to your account.** Install only ones you trust. Running plugins in a locked box is a plan for v2, and the format is not called stable before that.
+
+### Two profiles
+
+| | Personal (works) | Server (plan) |
+|---|---|---|
+| For | One person on one computer | A team, or a hosted service |
+| Reachable from | This computer | A network, behind https |
+| Sign-in | One token | Accounts and workspaces |
+| Data | The browser | Postgres and file storage |
+| Consent and safety | Declared by the user | Checked by the server |
+
+### What local models will need (plan)
+
+These figures were added up from the model pages on 25 December 2026. Nothing was measured.
+
+- Linux, or Windows with WSL2, and an NVIDIA card. The face models we looked at have no version for a Mac.
+- About 85 GB of disk for one model of each kind, before containers: about 28 GB for EchoMimicV3 with its base, 5 GB for VoxCPM2, 30 GB for X-Dub, 15 GB for Hy-MT3-7B and 7 GB for speech to text. LongCat adds about 161 GB.
+- A model has to give its memory back when it is done, so that a voice model and a face model can take turns on one 16 GB card.
+- Nothing is downloaded until you pick a model, and free space is checked first.
+- Inside a container the runner has to listen on `0.0.0.0`. The container must then be published on `127.0.0.1` only.
+
+The personal profile must never be opened to a network by changing one setting. The server profile is a separate program start with its own checks.
+
+We support only these two shapes. Both must pass the same end-to-end test. Kubernetes is never required.

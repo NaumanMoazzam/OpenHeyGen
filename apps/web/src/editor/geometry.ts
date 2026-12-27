@@ -34,4 +34,6 @@ export function fit(ratio: number, width: number, height: number): { width: numb
   const w = Math.max(0, Math.min(width, height * ratio));
   return { width: Math.floor(w), height: Math.floor(w / ratio) };
 }
+/** Two digits for the minutes, for the playhead. */
+export const stamp = (sec: number): string => clock(sec).padStart(5, '0');
 export const clock = (sec: number): string => { const s = Math.max(0, Math.floor(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

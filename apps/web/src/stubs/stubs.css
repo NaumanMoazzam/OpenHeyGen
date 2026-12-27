@@ -1,0 +1,8 @@
+.stub { display: grid; gap: 16px; } .stub-what { display: flex; gap: 14px; } .stub-what i { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: var(--r-m); background: var(--accent-soft); color: var(--accent-text); }
+.stub-what h3 { font-size: 16px; } .stub-what p { margin-top: 3px; color: var(--ink-2); }
+.stub dl { display: grid; gap: 3px; margin: 0; padding: 14px 16px; border-radius: var(--r-m); background: var(--surface-2); } .stub dt { font-size: 12px; font-weight: 650; color: var(--ink-2); } .stub dd { margin: 0 0 9px; } .stub dd:last-child { margin: 0; } .stub code { font-size: 12.5px; overflow-wrap: anywhere; }
+.stub-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.stub-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: fit-content; max-width: 100%; padding: 7px 8px 7px 13px; border-radius: 18px; background: var(--accent-soft); color: var(--ink); font-size: 13px; font-weight: 550; } .stub-banner svg { flex: none; color: var(--accent); }
+.stub-banner button { border: 0; min-height: 26px; padding: 0 11px; border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 650; }
+/* Turned on in the preferences menu, so contributors can see at a glance what is left. */
+:root[data-show-stubs] [data-stub] { outline: 2px dashed var(--warn); outline-offset: 2px; }

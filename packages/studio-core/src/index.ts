@@ -1,12 +1,12 @@
 export type * from './api.ts';
 export { openStore, type DbMigration } from './store.ts';
-export { createProject, createScene, hasConsent, hasValidConsent, migrateProject, sceneProblems } from './project.ts';
-export { isTakeCurrent, sceneInputHash } from './hash.ts';
+export { createProject, createScene, hasConsent, migrateProject, sceneProblems } from './project.ts';
+export { isTakeCurrent, sceneInputHash, seenBySource, takeResolution } from './hash.ts';
 export { chunkScript, estimateSpeechSeconds } from './speech.ts';
 export { decodeAudio, encodeWav, padAudio, splitAudio, type DecodeAudio, type DecodedAudio } from './audio.ts';
 export { CancelledError, isCancelled, SceneProblemError } from './errors.ts';
-export { estimateScene, generateScene, generationProblems, isGeneratedAsset, type GenerateExtras } from './generate.ts';
+export { estimateScene, generateScene, generationProblems, isGeneratedAsset, usesMotion, type GenerateExtras } from './generate.ts';
 export { buildSrt, CAPTION_STYLES, sceneDuration, sceneWords } from './captions.ts';
-export { AI_LABEL_TEXT, assetKey, avatarBox, avatarKey, drawFrame, FRAME_FONT_FAMILY, loadFrameFonts } from './compose.ts';
+export { AI_LABEL, assetKey, avatarBox, avatarKey, drawFrame, FRAME_FONT_FAMILY, loadFrameFonts } from './compose.ts';
 export { buildTimeline, withCurrentTakes, type Clip, type Timeline } from './timeline.ts';
-export { createPreview, EXPORT_TAB_HINT, loadFrameImages, renderProblems, renderProject } from './render.ts';
+export { canExport, createPreview, EXPORT_TAB_HINT, loadFrameImages, renderProblems, renderProject } from './render.ts';

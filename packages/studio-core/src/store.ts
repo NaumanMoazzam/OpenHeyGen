@@ -1,11 +1,11 @@
 /** Projects and files, kept in the browser with IndexedDB. */
-import type { Asset, Avatar, BrandKit, ExportedVideo, Project } from '@openheygen/contracts';
-import type { Collection, StudioStore } from './api.ts';
+import type { Asset, Avatar, BrandKit, Consent, ExportedVideo, Project } from '@openheygen/contracts';
+import type { Collection, PendingJob, StudioStore } from './api.ts';
 import { probeMedia } from './media.ts';
-import { migrateProject } from './project.ts';
+import { hasConsent, migrateProject } from './project.ts';
 
-const COLLECTIONS = ['projects', 'avatars', 'assets', 'brandKits', 'exports'] as const;
-type CollectionName = (typeof COLLECTIONS)[number];
+const FIRST_COLLECTIONS = ['projects', 'avatars', 'assets', 'brandKits', 'exports'] as const;
+type CollectionName = (typeof FIRST_COLLECTIONS)[number] | 'jobs';
 
 /**
  * Database upgrades. Entry n moves the database from version n to n + 1. Append only, never edit a released entry.
@@ -13,7 +13,17 @@ type CollectionName = (typeof COLLECTIONS)[number];
  */
 export type DbMigration = (db: IDBDatabase, tx: IDBTransaction) => void;
 const DB_MIGRATIONS: DbMigration[] = [
-  (db) => { for (const name of COLLECTIONS) db.createObjectStore(name, { keyPath: 'id' }); },
+  (db) => { for (const name of FIRST_COLLECTIONS) db.createObjectStore(name, { keyPath: 'id' }); },
+  (db) => { db.createObjectStore('jobs', { keyPath: 'id' }); },
+  // The first release kept the permission for a recording on the scene. It belongs to the recording, which several scenes can share.
+  (_db, tx) => {
+    const assets = tx.objectStore('assets'); const projects = tx.objectStore('projects').getAll() as IDBRequest<Array<{ scenes?: Array<{ audioAssetId?: string | null; audioConsent?: Consent }> }>>;
+    projects.onsuccess = () => { for (const { audioAssetId, audioConsent } of projects.result.flatMap((p) => p.scenes ?? [])) {
+      if (!audioAssetId || !hasConsent({ consent: audioConsent })) continue;
+      const found = assets.get(audioAssetId) as IDBRequest<Asset | undefined>;
+      found.onsuccess = () => { if (found.result && !hasConsent(found.result)) assets.put({ ...found.result, consent: audioConsent }); };
+    } };
+  },
 ];
 
 const request = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
@@ -78,7 +88,7 @@ export async function openStore(name = 'ov-studio', migrations: DbMigration[] = 
   const assets = collection<Asset>('assets');
   return {
     projects: collection<Project>('projects', migrateProject), avatars: collection<Avatar>('avatars'), assets,
-    brandKits: collection<BrandKit>('brandKits'), exports: collection<ExportedVideo>('exports'),
+    brandKits: collection<BrandKit>('brandKits'), exports: collection<ExportedVideo>('exports'), jobs: collection<PendingJob>('jobs'),
     async addAsset({ kind, name: assetName, blob }) {
       const asset: Asset = { id: crypto.randomUUID(), kind, name: assetName, blob, ...await probeMedia(kind, blob), createdAt: Date.now() };
       await assets.put(asset);

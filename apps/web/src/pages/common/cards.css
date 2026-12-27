@@ -1,0 +1,26 @@
+/* Pictures of projects and videos: four across at 992, 4:3, name 16 under the picture. */
+.lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(200px, (100% - 48px) / 4), 1fr)); gap: 40px 16px; }
+.lc { position: relative; min-width: 0; }
+.lc-art { position: relative; aspect-ratio: 4 / 3; margin-bottom: 16px; border-radius: 16px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }
+.lc-art > :is(a, span:first-child) { position: absolute; inset: 0; display: block; border-radius: inherit; overflow: hidden; color: var(--ink); }
+.lc-art :is(.pg-canvas, video) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; transition: scale var(--slow) var(--ease); } .lc-fill .pg-canvas { object-fit: cover; } .lc-art video, .lc-fit .pg-canvas { object-fit: contain; } .lc-art video { background: #191919; }
+.lc:hover .lc-art :is(.pg-canvas, video) { scale: 1.03; }
+.lc-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgb(25 25 25 / .28); opacity: 0; pointer-events: none; transition: opacity 150ms; } .lc:hover .lc-art::after { opacity: 1; }
+.lc-open { position: absolute; z-index: 1; inset: 0; margin: auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(25 25 25 / .82); color: #fff; opacity: 0; scale: .9; transition: opacity 150ms, scale var(--normal) var(--ease); }
+.lc:hover .lc-open, .lc-art a:focus-visible .lc-open { opacity: 1; scale: 1; }
+.lc-tag { position: absolute; z-index: 1; right: 10px; bottom: 10px; padding: 2px 8px; border-radius: 6px; background: rgb(25 25 25 / .82); color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; pointer-events: none; }
+.lc-tag.lc-ai { right: auto; left: 10px; }
+.lc-pick { position: absolute; z-index: 2; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; opacity: 0; transition: opacity 150ms; } .lc-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.lc-art .pg-more { position: absolute; z-index: 2; top: 8px; right: 8px; width: 28px; height: 28px; background: rgb(25 25 25 / .82); color: #fff; opacity: 0; } .lc-art .pg-more:hover:not(:disabled) { background: rgb(25 25 25); }
+.lc:hover :is(.lc-pick, .pg-more), .lc:focus-within :is(.lc-pick, .pg-more), .lc-on .lc-pick, .lc-picking .lc-pick, .pg-more[aria-expanded='true'] { opacity: 1; }
+.lc-on .lc-art { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lc-name { display: block; margin: -2px 0; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink); text-decoration: none; } .lc-name:hover { text-decoration: none; }
+.lc-meta { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-2); } .lc .pg-rename { margin: -7px 0; }
+.lc-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .lc-foot .btn { min-height: 32px; font-size: 13px; }
+@media (hover: none) { .lc-pick, .lc-art .pg-more { opacity: 1; } }
+
+.pg-pop { padding: 8px; max-width: calc(100vw - 16px); } .pg-pop fieldset { margin: 0; padding: 4px 8px 10px; border: 0; } .pg-pop legend { padding: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink-2); }
+.pg-check { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 550; cursor: pointer; } .pg-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.pg-menu[popover]:popover-open { opacity: 1; scale: 1; translate: 0 0; } .pg-menu[popover] { opacity: 0; scale: .97; translate: 0 8px; transition: opacity 150ms var(--ease), scale 150ms var(--ease), translate 150ms var(--ease), overlay 150ms allow-discrete, display 150ms allow-discrete; }
+@starting-style { .pg-menu[popover]:popover-open { opacity: 0; scale: .97; translate: 0 8px; } }
+@media (max-width: 799px) { .lc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; } .lc-art { margin-bottom: 10px; } .lc-meta { margin-top: 2px; } }

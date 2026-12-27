@@ -1,8 +1,8 @@
 /** One JSON file that holds a project, its media and its avatars. Everything read from a file is checked before use. */
 import {
-  PROJECT_SCHEMA_VERSION, type Asset, type AssetKind, type Avatar, type Background, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
+  PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
 } from '@openheygen/contracts';
-import { sceneInputHash, type StudioStore } from '@openheygen/studio-core';
+import { sceneInputHash, seenBySource, type StudioStore } from '@openheygen/studio-core';
 import { projectAssetIds, takeInputs } from '../common/projects.ts';
 
 const FORMAT = 'talking-video-project'; const VERSION = 1;
@@ -20,18 +20,14 @@ async function toBase64(blob: Blob): Promise<string[]> {
   for (let i = 0; i < bytes.length; i += 24_576) parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24_576))));
   return parts;
 }
-/** A project can outlive a picture or avatar it used. Leave those out so the file opens cleanly. */
-function withoutMissing(p: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
-  return { ...p, brandKitId: null, music: p.music && has(p.music.assetId) ? p.music : null, scenes: p.scenes.map((s) => {
-    const { audioConsent: _dropped, ...rest } = s;
-    void _dropped;
-    return {
-      ...rest, avatarId: s.avatarId && avatarIds.has(s.avatarId) ? s.avatarId : null, audioAssetId: s.audioAssetId && has(s.audioAssetId) ? s.audioAssetId : null,
-      background: s.background.kind === 'image' && !has(s.background.assetId) ? { kind: 'color', color: '#ffffff' } : s.background,
-      elements: s.elements.filter((e) => e.type !== 'image' || has(e.assetId)),
-      take: s.take?.segments.every((t) => has(t.audioAssetId) && (!t.videoAssetId || has(t.videoAssetId))) ? s.take : null,
-    };
-  }) };
+/** A project can outlive a picture or avatar it used. Leave those out so the file opens cleanly. Its folder and the trash belong to this browser. */
+function withoutMissing({ folderId: _folder, trashedAt: _trashed, ...p }: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
+  return { ...p, brandKitId: null, music: p.music && has(p.music.assetId) ? p.music : null, scenes: p.scenes.map((s) => ({
+    ...s, avatarId: s.avatarId && avatarIds.has(s.avatarId) ? s.avatarId : null, audioAssetId: s.audioAssetId && has(s.audioAssetId) ? s.audioAssetId : null,
+    background: s.background.kind === 'image' && !has(s.background.assetId) ? { kind: 'color', color: '#ffffff' } : s.background,
+    elements: s.elements.filter((e) => e.type !== 'image' || has(e.assetId)),
+    take: s.take?.segments.every((t) => has(t.audioAssetId) && (!t.videoAssetId || has(t.videoAssetId))) ? s.take : null,
+  })) };
 }
 export async function exportProject(store: StudioStore, project: Project): Promise<Blob> {
   const ids = new Set(project.scenes.map((s) => s.avatarId));
@@ -95,6 +91,7 @@ function readTake(v: unknown, at: string): SceneTake {
   const t = obj(v, at);
   return {
     inputHash: str(t.inputHash, at), durationSec: num(t.durationSec, at, 0, DAY), createdAt: num(t.createdAt, at, 0, 1e14), talkingPhotoProviderId: maybe(t.talkingPhotoProviderId, (x) => str(x, at)),
+    ...(t.redo === undefined ? {} : { redo: str(t.redo, at, 100) }), ...(t.ignoresMotion === undefined ? {} : { ignoresMotion: bool(t.ignoresMotion, at) }),
     segments: list(t.segments, at, 2000, (x) => { const s = obj(x, at); return { audioAssetId: id(s.audioAssetId, at), videoAssetId: maybe(s.videoAssetId, (y) => id(y, at)), durationSec: num(s.durationSec, at, 0, DAY) }; }),
     words: list(t.words, at, 100_000, (x) => { const w = obj(x, at); return { text: str(w.text, at, 1000), start: num(w.start, at, 0, DAY), end: num(w.end, at, 0, DAY) }; }),
   };
@@ -117,7 +114,7 @@ function readProject(v: unknown): Project {
     schemaVersion: oneOf(p.schemaVersion, 'project version', [PROJECT_SCHEMA_VERSION] as const), id: id(p.id, 'project'), title: str(p.title, 'title', 1000), aspect: oneOf(p.aspect, 'video shape', ['16:9', '9:16', '1:1'] as const),
     scenes, captions: { enabled: bool(c.enabled, 'captions'), styleId: str(c.styleId, 'captions'), y: num(c.y, 'captions', 0, 1) },
     music: maybe(p.music, (x) => { const m = obj(x, 'music'); return { assetId: id(m.assetId, 'music'), name: str(m.name, 'music'), volume: num(m.volume, 'music', 0, 5) }; }),
-    ...(p.aiLabel === undefined ? {} : { aiLabel: bool(p.aiLabel, 'ai label') }),
+    ...(p.aiLabel === undefined ? {} : { aiLabel: bool(p.aiLabel, 'project') }), ...(p.notes === undefined ? {} : { notes: readNotes(p.notes, new Set(scenes.map((s) => s.id))) }),
     brandKitId: null, createdAt: num(p.createdAt, 'project', 0, 1e14), updatedAt: num(p.updatedAt, 'project', 0, 1e14),
   };
 }
@@ -164,7 +161,7 @@ async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
 /** The hash covers ids, and importing changes those. Carry it over when the take was up to date. */
 async function rehash(before: Scene, after: Scene): Promise<Scene> {
   const made = await takeInputs(before);
-  return made && after.take ? { ...after, take: { ...after.take, inputHash: await sceneInputHash(after, made.resolution, made.provider) } } : after;
+  return made && after.take ? { ...after, take: { ...after.take, inputHash: await sceneInputHash(seenBySource(after, !after.take.ignoresMotion), made.resolution, made.provider) } } : after;
 }
 
 export async function importProject(store: StudioStore, text: string): Promise<{ project: Project; unconfirmed: Avatar[] }> {
@@ -194,7 +191,6 @@ export async function importProject(store: StudioStore, text: string): Promise<{
     }
     const scenes = await Promise.all(file.project.scenes.map((s) => rehash(s, {
       ...s, avatarId: s.avatarId && (avatarIds.get(s.avatarId) ?? null), audioAssetId: s.audioAssetId && asset(s.audioAssetId),
-      audioConsent: s.audioAssetId ? { basis: 'permission', attestedAt: 0 } : null,
       background: s.background.kind === 'image' ? { kind: 'image', assetId: asset(s.background.assetId) } : s.background,
       elements: s.elements.map((e) => (e.type === 'image' ? { ...e, assetId: asset(e.assetId) } : e)),
       take: s.take && { ...s.take, segments: s.take.segments.map((t) => ({ ...t, audioAssetId: asset(t.audioAssetId), videoAssetId: t.videoAssetId && asset(t.videoAssetId) })) },

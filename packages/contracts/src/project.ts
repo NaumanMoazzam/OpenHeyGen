@@ -28,30 +28,59 @@ export type SceneElement = TextElement | ShapeElement | ImageElement;
 export interface Word { text: string; start: number; end: number }
 export interface TakeSegment { audioAssetId: string; /** null = show the still photo */ videoAssetId: string | null; durationSec: number }
 /** A finished generation. Stale when inputHash no longer matches the scene. */
-export interface SceneTake { inputHash: string; segments: TakeSegment[]; words: Word[]; durationSec: number; createdAt: number; talkingPhotoProviderId: string | null }
+export interface SceneTake { inputHash: string; segments: TakeSegment[]; words: Word[]; durationSec: number; createdAt: number; talkingPhotoProviderId: string | null;
+  /** Set after "Make again". Keeps later changes on the new version instead of going back to the old one. */
+  redo?: string;
+  /** The source could not follow movement directions, so changing them does not make this out of date. */
+  ignoresMotion?: boolean;
+}
 
 export interface Scene {
   id: string; script: string; avatarId: string | null; voice: VoiceChoice | null;
   /** When set, this recording is used and the script is only for captions. */
   audioAssetId: string | null;
-  /** Permission to use the recording when audioAssetId is set. */
-  audioConsent?: Consent | null;
   motionPrompt: string; background: Background; layout: AvatarLayout; elements: SceneElement[]; take: SceneTake | null;
 }
 
 export interface CaptionSettings { enabled: boolean; styleId: string; y: number }
 export interface MusicTrack { assetId: string; name: string; volume: number }
+/** A reminder for the people making the video. It is never drawn, spoken or sent to an AI source. */
+export interface SceneNote { id: string; sceneId: string; text: string; createdAt: number; done: boolean }
+export const NOTE_LIMIT = { count: 500, chars: 2000 } as const;
+/** Reads notes from storage or from a file somebody sent. Anything unclear is left out, because a bad note must never stop a project from opening. */
+export function readNotes(raw: unknown, sceneIds: ReadonlySet<string>): SceneNote[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>(); const notes: SceneNote[] = [];
+  for (const item of raw as unknown[]) {
+    if (notes.length >= NOTE_LIMIT.count) break;
+    if (typeof item !== 'object' || item === null) continue;
+    const { id, sceneId, text, createdAt, done } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !id || id.length > 200 || seen.has(id) || typeof sceneId !== 'string' || !sceneIds.has(sceneId) || typeof text !== 'string' || !text.trim()) continue;
+    seen.add(id);
+    notes.push({ id, sceneId, text: text.slice(0, NOTE_LIMIT.chars), createdAt: typeof createdAt === 'number' && createdAt >= 0 && createdAt <= 1e14 ? createdAt : 0, done: done === true });
+  }
+  return notes;
+}
 export interface Project {
   schemaVersion: typeof PROJECT_SCHEMA_VERSION;
   id: string; title: string; aspect: Aspect; scenes: Scene[]; captions: CaptionSettings; music: MusicTrack | null;
-  /** Visible "AI-generated" disclosure drawn on frames. On by default when omitted or true. */
+  /** The visible "AI-generated" label. On unless this is false. */
   aiLabel?: boolean;
+  /** Missing in projects made before notes existed. */
+  notes?: SceneNote[];
+  /** Where it is kept in this browser. Neither is part of a project file. */
+  folderId?: string | null; trashedAt?: number | null;
   brandKitId: string | null; createdAt: number; updatedAt: number;
 }
 
 export type AssetKind = 'image' | 'audio' | 'video';
-export interface Asset { id: string; kind: AssetKind; name: string; blob: Blob; durationSec?: number; width?: number; height?: number; createdAt: number }
-/** Nobody can be animated without one of these. */
+export interface Asset { id: string; kind: AssetKind; name: string; blob: Blob; durationSec?: number; width?: number; height?: number; createdAt: number;
+  /** Whose voice a recording is. A recording cannot be used without it. */
+  consent?: Consent;
+  /** The project a generated file was made for, so it can be deleted with it. */
+  ownerId?: string;
+}
+/** Nobody's face or recorded voice can be used without one of these. */
 export interface Consent { basis: 'self' | 'permission' | 'synthetic'; attestedAt: number; note?: string }
 export interface Avatar { id: string; name: string; photoAssetId: string; consent: Consent; createdAt: number }
 export interface BrandKit { id: string; name: string; colors: string[]; logoAssetId: string | null; createdAt: number }

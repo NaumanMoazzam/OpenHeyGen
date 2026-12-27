@@ -1,7 +1,7 @@
 import type { Project, SceneElement } from '@openheygen/contracts';
 import { describe, expect, test } from 'vitest';
 import { splitAudio, encodeWav, padAudio, type DecodedAudio } from '../src/audio.ts';
-import { AI_LABEL_TEXT, assetKey, avatarBox, avatarCrop, avatarKey, captionLines, containRect, coverCrop, drawFrame, fitText, isVisible, LINE_HEIGHT, wrapText } from '../src/compose.ts';
+import { assetKey, avatarBox, avatarCrop, avatarKey, captionLines, containRect, coverCrop, drawFrame, fitText, isVisible, LINE_HEIGHT, wrapText } from '../src/compose.ts';
 import { createProject, createScene } from '../src/project.ts';
 import { pickRecordingType } from '../src/render.ts';
 import { buildTimeline, clipIndexAt, speechRanges } from '../src/timeline.ts';
@@ -58,7 +58,7 @@ function recorder() {
   });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, log };
 }
-test('drawFrame paints background, avatar, elements, captions, and the default AI-generated label', () => {
+test('drawFrame paints background, avatar, elements, captions, then the AI label', () => {
   const el = { x: 0.1, y: 0.1, w: 0.5, h: 0.3, from: 0, to: 1 };
   const project: Project = { ...createProject(), scenes: [{ ...createScene(), script: 'Hello', background: { kind: 'image', assetId: 'bg' }, elements: [
     { ...el, id: '1', name: 'i', type: 'image', assetId: 'logo' }, { ...el, id: '2', name: 't', type: 'text', text: 'Title', color: '#fff', size: 40, weight: 800, align: 'left' },
@@ -67,12 +67,9 @@ test('drawFrame paints background, avatar, elements, captions, and the default A
   const picture = (name: string) => [name, { name, width: 100, height: 100 }] as const;
   const images = new Map([picture(assetKey('bg')), picture(assetKey('logo')), picture(assetKey('late')), picture(avatarKey(0))]);
   drawFrame(ctx, project, 0, 0.1, images as unknown as Map<string, CanvasImageSource>);
-  expect(log.filter((l) => /^(image|text|scale):/.test(l))).toEqual(['scale:0.5', 'image:asset:bg', 'image:avatar:0', 'image:asset:logo', 'text:Title', 'text:Hello', `text:${AI_LABEL_TEXT}`]);
+  expect(log.filter((l) => /^(image|text|scale):/.test(l))).toEqual(['scale:0.5', 'image:asset:bg', 'image:avatar:0', 'image:asset:logo', 'text:Title', 'text:Hello', 'text:AI-generated']);
+  const off = recorder(); drawFrame(off.ctx, { ...project, aiLabel: false }, 0, 0.1, new Map()); expect(off.log).not.toContain('text:AI-generated');
   expect(log.filter((l) => l === 'save').length).toBe(log.filter((l) => l === 'restore').length);
-
-  const unlabeled = recorder();
-  drawFrame(unlabeled.ctx, { ...project, aiLabel: false }, 0, 0.1, images as unknown as Map<string, CanvasImageSource>);
-  expect(unlabeled.log).not.toContain(`text:${AI_LABEL_TEXT}`);
   expect(() => drawFrame(ctx, project, 9, 0, new Map())).not.toThrow();
 });
 

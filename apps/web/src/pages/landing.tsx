@@ -1,17 +1,16 @@
-/** Public landing page at #/ with expanding rainbow mega-menu navbar, animated cinematic showcase, and live studio launch. */
+/** Public landing page at #/ with expanding rainbow mega-menu navbar, animated showcase, and a prompt box that hands over to the video agent. It may only promise what works today: docs/todo.md lists the rest. */
 import type { Aspect } from '@openheygen/contracts';
-import { BRAND, BrandMark, Notice } from '@openheygen/ui-theme';
+import { BRAND, BrandMark } from '@openheygen/ui-theme';
 import {
   ArrowLeft, ArrowRight, AudioLines, Captions, Check, Clapperboard, Cpu, EyeOff, FileCheck2,
   Globe, ImagePlus, Languages, Menu, Palette, Pause, Play, Plus, ShieldCheck, Sparkles, Terminal, UserRound, X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { go } from '../router.ts';
 import { useApp, useCollection } from '../services.tsx';
 import { ImportScript } from '../shell/import-script.tsx';
-import { draftProject, openNew } from './common/projects.ts';
-import { parseScript, titleFrom } from './common/script-text.ts';
-import { progressText, useTask } from './common/use-task.ts';
+import { handBrief } from './agent/brief.ts';
+import { openNew } from './common/projects.ts';
+import { messageOf } from './common/use-task.ts';
 import { templates } from './templates-data.ts';
 import { projectFromTemplate } from './templates/build.ts';
 import './landing.css';
@@ -60,9 +59,9 @@ const SHOWCASE = [
     id: 'cinema-models',
     image: './showcase/model-cinema.jpg',
     aspect: '16:9' as Aspect,
-    category: 'Multi-Model',
+    category: 'Reporting',
     label: 'Quarterly recap',
-    prompt: 'Quarterly recap: highlight key milestones with bold title cards and background music.',
+    prompt: 'Quarterly recap: highlight key milestones with bold title cards.',
     templateId: 'results-recap',
   },
 ] as const;
@@ -70,48 +69,47 @@ const SHOWCASE = [
 const WORKFLOWS = [
   {
     num: '01', label: 'AI Studio', title: 'Direct every scene on a live canvas',
-    desc: 'Write scripts scene by scene, drag and snap overlays, add lower-third speaker cards, duck background music, and preview in real time.',
-    bullets: ['8 studio tool panels (Avatar, AI, Media, Elements, Music, Captions, Templates, Layers)', 'Shared canvas renderer keeps preview, thumbnails, and export identical', 'Per-scene take caching so editing one word never rebills untouched scenes', 'Full undo/redo history that never discards paid takes'],
+    desc: 'Write scripts scene by scene, place text, shapes and pictures, add background music that steps back while someone speaks, and preview in real time.',
+    bullets: ['Nine working panels: avatar, brand, AI tools, media, elements, music, captions, templates and layers', 'Shared canvas renderer keeps preview, thumbnails, and export identical', 'Each scene keeps its own take, so changing one never charges you for the others', 'Full undo/redo history that never discards paid takes'],
     image: './showcase/hero-studio.jpg', href: '#/home', cta: 'Open AI Studio',
   },
   {
     num: '02', label: 'Video Agent', title: 'Turn a rough brief into a multi-scene storyboard',
-    desc: 'Pick a style preset, target runtime, aspect ratio, and presenter. Review and tweak every scene before opening AI Studio.',
-    bullets: ['Explainer, product launch, training, and social short presets', 'Works with your connected script AI source or local sentence splitter', 'Edit, reorder, or expand scenes before generating any media', 'Launches straight into AI Studio with one click'],
+    desc: 'Pick a style, length, shape and presenter. Review and tweak every scene before opening AI Studio.',
+    bullets: ['Explainer, product launch, training, and social short presets', 'Writes the scenes with your script source, or divides your own text without one', 'Edit, reorder, or expand scenes before generating any media', 'Opens in AI Studio with one click'],
     image: './showcase/hero-commercial.jpg', href: '#/agent', cta: 'Try Video Agent',
   },
   {
     num: '03', label: 'Photo Avatars', title: 'Animate any consented portrait photo',
     desc: 'Add one clear photo of yourself, a consenting teammate, or a synthetic character and turn it into a reusable presenter.',
-    bullets: ['EXIF GPS and camera metadata stripped automatically in-browser', 'Explicit permission attestation required before any face animation', 'Full-frame, close-up, and circular cut-out framing controls', 'Works with still-photo offline mode, hosted APIs, or local runner plugins'],
+    bullets: ['Location and camera details removed in your browser', 'Permission has to be confirmed before a face is animated', 'Full-frame, close-up, and circular cut-out framing controls', 'Works with a still photo, a hosted service or a plugin you add to the local runner'],
     image: './showcase/avatar-presenter.jpg', href: '#/avatars', cta: 'Create an avatar',
   },
   {
     num: '04', label: 'Voices & Audio', title: 'Generate speech or record your own voice',
-    desc: 'Browse your voice provider catalog with cached sample previews, or upload and record voice tracks directly inside the studio.',
-    bullets: ['Built-in browser WAV microphone recorder with teleprompter script view', 'Speaker permission confirmation required for uploaded and recorded audio', 'Automatic silent-point audio splitting for long clips', 'Background music loops with automatic speech ducking'],
+    desc: 'Browse the voices of your chosen source and hear samples, or upload and record your own voice in the studio.',
+    bullets: ['Record with your microphone in the studio', 'Permission of the speaker is asked for every recording', 'Long recordings are divided at quiet moments', 'Background music repeats and gets quieter under speech'],
     image: './showcase/model-cinema.jpg', href: '#/voices', cta: 'Browse voices',
   },
   {
     num: '05', label: 'Video Translate', title: 'Translate projects with side-by-side proofreading',
-    desc: 'Duplicate any project into another language, proofread every scene side by side, and re-voice cleanly without losing your layout.',
-    bullets: ['Side-by-side original and translated script editor', 'Preserves avatars, elements, brand kits, and caption styling', 'Clears stale takes automatically so nothing exports out of sync', 'Export synchronized SRT subtitles in any language'],
+    desc: 'Duplicate any project into another language, proofread every scene side by side, and generate it again without losing your layout.',
+    bullets: ['Side-by-side original and translated script editor', 'Preserves avatars, elements, brand kits, and caption styling', 'Old voices and takes are left out, so nothing plays in the wrong language', 'Download SRT subtitles for every copy'],
     image: './showcase/hero-ocean.jpg', href: '#/translate', cta: 'Open Translate',
   },
 ] as const;
 
 const CREATOR_TOOLS = [
-  { icon: Sparkles, title: 'Text to Video', desc: 'Draft scenes from an idea or paste a full script and open directly in the studio.', href: '#/agent' },
-  { icon: ImagePlus, title: 'Photo to Video', desc: 'Turn a single portrait into a speaking presenter with framing and motion controls.', href: '#/avatars?new=video' },
-  { icon: AudioLines, title: 'Audio to Video', desc: 'Upload MP3/WAV tracks or record your microphone right in the browser.', href: '#/home' },
-  { icon: Captions, title: 'Word-Synced Captions', desc: '7 live caption styles with highlighted words and one-click SRT export.', href: '#/templates' },
-  { icon: Palette, title: 'Brand Kits', desc: 'Save your brand palette and logo once and apply them across every scene.', href: '#/brand' },
-  { icon: Languages, title: 'Video Translation', desc: 'Translate project scripts cleanly with human proofreading before rendering.', href: '#/translate' },
+  { icon: Sparkles, title: 'Text to Video', desc: 'Turn an idea or a full script into a storyboard, then open it in the studio.', href: '#/agent' },
+  { icon: ImagePlus, title: 'Photo to Video', desc: 'Turn a single portrait into a speaking presenter with your chosen animation source.', href: '#/avatars?new=video' },
+  { icon: AudioLines, title: 'Audio to Video', desc: 'Upload a recording or use your microphone right in the browser.', href: '#/home' },
+  { icon: Captions, title: 'Captions', desc: '7 caption styles that highlight each word, and subtitles as an SRT file.', href: '#/templates' },
+  { icon: Palette, title: 'Brand Kits', desc: 'Save your colours and logo once and reach them from every project.', href: '#/brand' },
+  { icon: Languages, title: 'Video Translation', desc: 'Translate the script of a project and proofread it before you generate.', href: '#/translate' },
 ] as const;
 
 export default function Landing() {
-  const app = useApp();
-  const { store, providers, toast } = app;
+  const { store, providers, toast } = useApp();
   const avatars = useCollection('avatars') ?? [];
   const [prompt, setPrompt] = useState('');
   const [avatarId, setAvatarId] = useState('');
@@ -119,12 +117,11 @@ export default function Landing() {
   const [seconds, setSeconds] = useState(30);
   const [importing, setImporting] = useState(false);
   const [slide, setSlide] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [avatarPaused, setAvatarPaused] = useState(false);
   const [way, setWay] = useState(0);
   const [mega, setMega] = useState<MegaId | null>(null);
   const [mobMenu, setMobMenu] = useState(false);
-  const task = useTask();
 
   useEffect(() => { document.title = `${BRAND.name}: Open-Source AI Video Studio`; }, []);
   useEffect(() => {
@@ -143,23 +140,9 @@ export default function Landing() {
   const activeSlide = SHOWCASE[slide]!;
   const activeWay = WORKFLOWS[way]!;
 
-  const submitPrompt = async () => {
-    const clean = prompt.trim() || activeSlide.prompt;
-    await task.run(async (ctx) => {
-      const writer = app.bound('script');
-      if (writer?.adapter.script && prompt.trim()) {
-        const res = await writer.adapter.script.write({ instruction: clean, targetSeconds: seconds }, { credentials: writer.credentials, ...ctx });
-        const scripts = res.scenes.map((s) => s.trim()).filter(Boolean);
-        if (!ctx.signal.aborted) await openNew(store, draftProject({ title: titleFrom(clean), aspect, avatarId: avatarId || null, scripts: scripts.length ? scripts : parseScript(clean) }));
-        return;
-      }
-      await openNew(store, draftProject({ title: titleFrom(clean), aspect, avatarId: avatarId || null, scripts: parseScript(clean) }));
-    });
-  };
-
   const openShowcaseTemplate = (templateId: string) => {
     const found = templates.find((t) => t.id === templateId) ?? templates[0]!;
-    openNew(store, projectFromTemplate(found, avatarId || null)).catch((e: unknown) => toast(String(e)));
+    openNew(store, projectFromTemplate(found, avatarId || null)).catch((e: unknown) => toast(messageOf(e)));
   };
 
   const scrollToSection = (id: string) => {
@@ -189,9 +172,7 @@ export default function Landing() {
               <a className="hg-nav-btn" href="#/settings">AI Sources</a>
             </nav>
             <div className="hg-nav-actions">
-              <button type="button" className="hg-lang" title="Interface language: English" onClick={() => go('translate')}>
-                <Globe size={15} />EN
-              </button>
+              <a className="hg-lang" href="#/translate"><Globe size={15} aria-hidden="true" />Translate</a>
               {BRAND.repoUrl ? <a className="hg-btn-soft" href={BRAND.repoUrl} target="_blank" rel="noreferrer">GitHub</a> : null}
               <a className="hg-btn-cyan" href="#/home">Open Studio <ArrowRight size={15} /></a>
               <button type="button" className="hg-mob-toggle" aria-label={mobMenu ? 'Close menu' : 'Open menu'} aria-expanded={mobMenu} onClick={() => setMobMenu((v) => !v)}>
@@ -210,7 +191,7 @@ export default function Landing() {
                   <a className="hg-mega-item" href="#/avatars" onClick={() => setMega(null)}><b>Consent &amp; Identity</b><small>Photo and recording permission gates</small></a>
                   <button type="button" className="hg-mega-item" onClick={() => scrollToSection('hg-engine')}><b>Local Runner</b><small>Private CLI and HTTP model plugins</small></button>
                   <a className="hg-mega-item" href="#/home" onClick={() => setMega(null)}><b>AI Studio</b><small>Edit scenes, layers, music, and captions</small></a>
-                  <a className="hg-mega-item" href="#/videos" onClick={() => setMega(null)}><b>Exported Videos</b><small>Rendered MP4 and WebM downloads</small></a>
+                  <a className="hg-mega-item" href="#/videos" onClick={() => setMega(null)}><b>Exported Videos</b><small>MP4 or WebM, depending on your browser</small></a>
                 </div>
               </div>
 
@@ -218,22 +199,22 @@ export default function Landing() {
                 <div className="hg-mega-head">Stages &amp; Models</div>
                 <div className="hg-mega-list">
                   <a className="hg-mega-item" href="#/settings?stage=talking-photo" onClick={() => setMega(null)}><b>Talking Photo</b><small>480p and 720p face animation providers</small></a>
-                  <a className="hg-mega-item" href="#/settings?stage=voice" onClick={() => setMega(null)}><b>Voice Synthesis</b><small>Cloud voice catalogs and local speech</small></a>
-                  <a className="hg-mega-item" href="#/settings?stage=script" onClick={() => setMega(null)}><b>Script &amp; Translate</b><small>Structured scene writing via any endpoint</small></a>
-                  <a className="hg-mega-item" href="#/settings?stage=image" onClick={() => setMega(null)}><b>Scene Backgrounds</b><small>Generate backdrops and image layers</small></a>
+                  <a className="hg-mega-item" href="#/settings?stage=voice" onClick={() => setMega(null)}><b>Voice Synthesis</b><small>Voices from a service or your own computer</small></a>
+                  <a className="hg-mega-item" href="#/settings?stage=script" onClick={() => setMega(null)}><b>Script &amp; Translate</b><small>Scene writing with a service or your own address</small></a>
+                  <a className="hg-mega-item" href="#/settings?stage=image" onClick={() => setMega(null)}><b>Pictures</b><small>Backgrounds and pictures for your scenes</small></a>
                 </div>
               </div>
 
               <div className="hg-mega-col">
                 <div className="hg-mega-head">Create</div>
                 <div className="hg-mega-list two">
-                  <a className="hg-mega-item" href="#/home" onClick={() => setMega(null)}><b>AI Video Generator</b><small>Turn scripts into captioned videos</small></a>
+                  <a className="hg-mega-item" href="#/agent" onClick={() => setMega(null)}><b>AI Video Generator</b><small>Turn scripts into captioned videos</small></a>
                   <a className="hg-mega-item" href="#/avatars?new=video" onClick={() => setMega(null)}><b>Photo Avatar</b><small>Animate any consented portrait photo</small></a>
                   <a className="hg-mega-item" href="#/agent" onClick={() => setMega(null)}><b>Text to Video</b><small>Draft scenes from a brief or outline</small></a>
-                  <a className="hg-mega-item" href="#/voices" onClick={() => setMega(null)}><b>Voice Studio</b><small>Preview voices with cached samples</small></a>
-                  <a className="hg-mega-item" href="#/home" onClick={() => setMega(null)}><b>Audio to Video</b><small>Upload tracks or record in-browser WAV</small></a>
+                  <a className="hg-mega-item" href="#/voices" onClick={() => setMega(null)}><b>Voice Studio</b><small>Hear the voices of your source</small></a>
+                  <a className="hg-mega-item" href="#/home" onClick={() => setMega(null)}><b>Audio to Video</b><small>Upload a recording or use your microphone</small></a>
                   <a className="hg-mega-item" href="#/templates" onClick={() => setMega(null)}><b>Templates</b><small>8 landscape, portrait, and square layouts</small></a>
-                  <a className="hg-mega-item" href="#/brand" onClick={() => setMega(null)}><b>Brand Kits</b><small>Custom palettes and logos in every scene</small></a>
+                  <a className="hg-mega-item" href="#/brand" onClick={() => setMega(null)}><b>Brand Kits</b><small>Your colours and logo, one click away</small></a>
                   <button type="button" className="hg-mega-item" onClick={() => { setMega(null); setImporting(true); }}><b>Import Script</b><small>Open .txt, .md, .srt, or .vtt files</small></button>
                 </div>
               </div>
@@ -251,14 +232,14 @@ export default function Landing() {
                 <div className="hg-mega-head">Marketing &amp; Growth</div>
                 <div className="hg-mega-list">
                   <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('product-tour'); }}><b>Product Tours</b><small>Walk through launches with title cards</small></button>
-                  <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('vertical-tip'); }}><b>Social Shorts (9:16)</b><small>Vertical videos with word-synced captions</small></button>
+                  <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('vertical-tip'); }}><b>Social Shorts (9:16)</b><small>Tall videos with captions</small></button>
                   <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('event-invite'); }}><b>Event Invites</b><small>Square announcements ready to share</small></button>
                 </div>
               </div>
               <div className="hg-mega-col">
                 <div className="hg-mega-head">Teams &amp; Training</div>
                 <div className="hg-mega-list">
-                  <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('welcome-aboard'); }}><b>Employee Onboarding</b><small>Greet new hires with consistent branding</small></button>
+                  <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('welcome-aboard'); }}><b>Employee Onboarding</b><small>Greet new people and explain their first days</small></button>
                   <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('short-lesson'); }}><b>Micro-Learning</b><small>Structured step-by-step explainer lessons</small></button>
                   <button type="button" className="hg-mega-item" onClick={() => { setMega(null); openShowcaseTemplate('quick-update'); }}><b>Weekly Updates</b><small>Fast status recaps without studio gear</small></button>
                 </div>
@@ -267,8 +248,8 @@ export default function Landing() {
                 <div className="hg-mega-head">Global &amp; Private</div>
                 <div className="hg-mega-list">
                   <a className="hg-mega-item" href="#/translate" onClick={() => setMega(null)}><b>Multilingual Copies</b><small>Translate and proofread scripts cleanly</small></a>
-                  <a className="hg-mega-item" href="#/settings" onClick={() => setMega(null)}><b>Local-First Privacy</b><small>Keep media in IndexedDB or on your machine</small></a>
-                  <a className="hg-mega-item" href="#/projects" onClick={() => setMega(null)}><b>Portable Backups</b><small>Export and share validated JSON project files</small></a>
+                  <a className="hg-mega-item" href="#/settings" onClick={() => setMega(null)}><b>Local-First Privacy</b><small>Projects and media are kept in your browser</small></a>
+                  <a className="hg-mega-item" href="#/projects" onClick={() => setMega(null)}><b>Portable Backups</b><small>Save a project as a file and open it elsewhere</small></a>
                 </div>
               </div>
             </div>
@@ -287,8 +268,8 @@ export default function Landing() {
               <div className="hg-mega-col">
                 <div className="hg-mega-head">Local Runner &amp; Plugins</div>
                 <div className="hg-mega-list">
-                  <a className="hg-mega-item" href={repoHref('/blob/main/apps/runner/README.md')} target="_blank" rel="noreferrer"><b>Node 22 Local Runner</b><small>Zero-dependency loopback host with 0600 bearer auth</small></a>
-                  <button type="button" className="hg-mega-item" onClick={() => scrollToSection('hg-engine')}><b>Plugin Contract (plugin.json)</b><small>Wrap any local CLI or HTTP voice/video model</small></button>
+                  <a className="hg-mega-item" href={repoHref('/blob/main/apps/runner/README.md')} target="_blank" rel="noreferrer"><b>Local Runner (Node 22.18 or later)</b><small>Nothing to install, open only to your own computer</small></a>
+                  <button type="button" className="hg-mega-item" onClick={() => scrollToSection('hg-engine')}><b>Plugin Contract (plugin.json)</b><small>Connect your own voice or animation model</small></button>
                   <a className="hg-mega-item" href={repoHref()} target="_blank" rel="noreferrer"><b>GitHub Repository</b><small>Apache-2.0 source, tests, and CI workflows</small></a>
                 </div>
               </div>
@@ -310,7 +291,7 @@ export default function Landing() {
                 <div className="hg-mega-list">
                   <a className="hg-mega-item" href={repoHref('/blob/main/docs/architecture/data-and-deletion.md')} target="_blank" rel="noreferrer"><b>Data &amp; Deletion Spec</b><small>Browser IndexedDB storage and consent stripping</small></a>
                   <a className="hg-mega-item" href={repoHref('/blob/main/docs/architecture/pages-and-runner.md')} target="_blank" rel="noreferrer"><b>GitHub Pages vs Runner</b><small>Browser codecs, session keys, and hardware profiles</small></a>
-                  <a className="hg-mega-item" href="#/apps" onClick={() => setMega(null)}><b>Apps Hub</b><small>Browse every tool built into the workspace</small></a>
+                  <a className="hg-mega-item" href="#/apps" onClick={() => setMega(null)}><b>Apps Hub</b><small>What works today and what is still open to build</small></a>
                 </div>
               </div>
             </div>
@@ -339,9 +320,9 @@ export default function Landing() {
 
       <section className="hg-hero">
         <h1>If you can script it, you can make it</h1>
-        <p className="hg-hero-sub">Create presenter videos using any voice or talking-photo provider, live scene editing, captions, and local runner plugins. Open source and ready in your browser.</p>
+        <p className="hg-hero-sub">Create presenter videos with the voice and talking-photo source you choose, live scene editing, captions, and local runner plugins. Open source and ready in your browser.</p>
 
-        <form className="hg-composer" onSubmit={(e) => { e.preventDefault(); if (!task.busy) void submitPrompt(); }}>
+        <form className="hg-composer" onSubmit={(e) => { e.preventDefault(); handBrief({ text: prompt.trim() || activeSlide.prompt, aspect, seconds, avatarId: avatarId || null }); }}>
           <label className="sr-only" htmlFor="hg-hero-prompt">Describe your video or paste a script</label>
           <textarea id="hg-hero-prompt" rows={3} maxLength={20_000} value={prompt} onChange={(e) => setPrompt(e.target.value)}
             placeholder={activeSlide.prompt}
@@ -385,13 +366,9 @@ export default function Landing() {
                 </span>
                 Connect AI sources
               </a>
-              <button type="submit" className="hg-btn-cyan" disabled={task.busy}>
-                {task.busy ? 'Opening...' : <>Generate <ArrowRight size={15} /></>}
-              </button>
+              <button type="submit" className="hg-btn-cyan">Plan my video <ArrowRight size={15} aria-hidden="true" /></button>
             </div>
           </div>
-          {task.busy ? <p className="small muted" role="status">{progressText(task.progress, 'Preparing your project...')}</p> : null}
-          {task.error ? <Notice tone="danger">{task.error}</Notice> : null}
         </form>
       </section>
 
@@ -426,7 +403,7 @@ export default function Landing() {
 
         <div className="hg-carousel-nav">
           <button type="button" className="hg-arrow-btn" aria-label="Previous showcase" onClick={() => setSlide(prevIdx)}><ArrowLeft size={16} /></button>
-          <div className="hg-pager" role="tablist" aria-label="Showcase slides">
+          <div className="hg-pager" role="group" aria-label="Showcase slides">
             {SHOWCASE.map((s, i) => (
               <button key={s.id} type="button" aria-label={s.label} aria-current={i === slide ? 'true' : undefined} onClick={() => setSlide(i)} />
             ))}
@@ -436,6 +413,7 @@ export default function Landing() {
             {paused ? <Play size={15} /> : <Pause size={15} />}
           </button>
         </div>
+        <p className="hg-carousel-note">Example pictures. Each one opens a starter template in the studio.</p>
       </div>
     </div>
 
@@ -455,9 +433,9 @@ export default function Landing() {
     <section id="hg-engine" className="hg-dark-outer">
       <div className="hg-dark">
         <h2>Give your workflow a studio custom-built for open video</h2>
-        <p className="hg-dark-sub">Swap any voice, talking-photo, script, or image provider per stage without touching product code. Run straight on GitHub Pages or through the private local runner.</p>
+        <p className="hg-dark-sub">Choose a different source for voice, talking photo, script, translation and pictures. Run it from a static page or through the private local runner.</p>
         <a className="hg-btn-white" href="#/home">Launch {BRAND.name} Studio <ArrowRight size={16} /></a>
-        <p className="hg-dark-note">Bring your own API keys or local model plugins. Zero markup, zero silent fallbacks.</p>
+        <p className="hg-dark-note">Bring your own API keys or local model plugins. Zero markup, and never a source you did not choose.</p>
 
         <div className="hg-circuit">
           <div className="hg-hub">
@@ -468,7 +446,7 @@ export default function Landing() {
 
           <div className="hg-bento-3">
             <div className="hg-dark-box">
-              <h3><i>01</i> Leading models</h3>
+              <h3><i>01</i> Your sources</h3>
               <p>Pick a different provider for voice, talking photo, script, translation, and backgrounds.</p>
               <ul className="hg-mini-list">
                 {providers.slice(0, 5).map((p, i) => (
@@ -482,12 +460,12 @@ export default function Landing() {
 
             <div className="hg-dark-box">
               <h3><i>02</i> Your workspace</h3>
-              <p>Projects, avatars, brand kits, and cached takes stay in your browser IndexedDB with portable JSON backups.</p>
+              <p>Projects, avatars, brand kits and finished takes stay in your browser. Save a project as a file to keep a copy.</p>
               <ul className="hg-mini-list">
                 <li><span>projects / scenes</span><small>Autosaved + undo</small></li>
                 <li><span>avatars / consent</span><small>Attested locally</small></li>
                 <li><span>brand-kits</span><small>Colours &amp; logos</small></li>
-                <li><span>voice &amp; face cache</span><small>SHA-256 keyed</small></li>
+                <li><span>voice &amp; face takes</span><small>Reused until you edit</small></li>
               </ul>
             </div>
 
@@ -511,38 +489,37 @@ export default function Landing() {
     <section className="hg-aurora-sec">
       <div className="hg-sec-in">
         <span className="hg-tag-cyan"><Sparkles size={13} />Open-source presenters</span>
-        <h2>Lifelike photo avatars, powered by your choice of model</h2>
-        <p className="hg-sec-sub">Upload one clear portrait, attest permission, and animate natural speech in 480p or 720p using hosted APIs or your own GPU runner.</p>
+        <h2>Photo avatars, powered by your choice of model</h2>
+        <p className="hg-sec-sub">Upload one clear portrait, confirm permission, and animate it in 480p or 720p with a hosted service or a model on your own computer. No model comes with the app.</p>
         <div className="hg-sec-actions">
-          <a className="hg-btn-cyan hg-lg" href="#/avatars?new=video">Create your free avatar <ArrowRight size={16} /></a>
+          <a className="hg-btn-cyan hg-lg" href="#/avatars?new=video">Create your avatar <ArrowRight size={16} /></a>
           <a className="hg-text-link" href="#/avatars">How avatars work <ArrowRight size={16} /></a>
         </div>
 
         <div className={`hg-avatar-stage ${avatarPaused ? 'hg-paused' : ''}`}>
-          <img className="hg-slide-media hg-motion" src="./showcase/avatar-presenter.jpg" alt="Studio presenter portrait preview" />
-          <span className="hg-avatar-badge"><i aria-hidden="true" />{BRAND.name} Avatar · 720p</span>
+          <img className="hg-slide-media hg-motion" src="./showcase/avatar-presenter.jpg" alt="Example: a presenter in an office" />
+          <span className="hg-avatar-badge"><i aria-hidden="true" />Example picture</span>
           <div className="hg-avatar-ctrls">
             <button type="button" className="hg-glass-ico" aria-label={avatarPaused ? 'Play preview motion' : 'Pause preview motion'} onClick={() => setAvatarPaused((p) => !p)}>
               {avatarPaused ? <Play size={14} /> : <Pause size={14} />}
             </button>
           </div>
-          <div className="hg-avatar-caption">Turn any script into a <b>captioned presenter video</b> in minutes.</div>
-          <span className="hg-ai-pill">AI-generated</span>
+          <div className="hg-avatar-caption">Your script becomes a <b>captioned presenter video</b>.</div>
         </div>
       </div>
     </section>
 
     <section id="hg-models" className="hg-plain-sec">
       <div className="hg-sec-in">
-        <h2>Every top video model, in one place</h2>
-        <p className="hg-sec-sub">Never locked into a single provider. Route each stage independently and keep full visibility over cost and privacy before anything runs.</p>
+        <h2>Your choice of video model, in one place</h2>
+        <p className="hg-sec-sub">Never locked into a single provider. Choose a source for each step, and see what is sent and what it may cost before anything runs.</p>
         <div className="hg-models-split">
           <a className="hg-model-card" href="#/settings?stage=talking-photo">
             <img src="./showcase/model-cinema.jpg" alt="" />
             <div className="hg-model-body">
               <span className="hg-tag-cyan" style={{ justifySelf: 'start' }}>Modular Adapters</span>
               <h3>Bring Your Own Keys</h3>
-              <p>Connect hosted talking-photo, voice, script, and image APIs directly from your browser with upfront cost estimates and zero platform markup.</p>
+              <p>Connect hosted talking-photo, voice, script and picture services from your browser. Costs are estimated first where the service has a known price, and nothing is added on top.</p>
             </div>
           </a>
           <a className="hg-model-card" href="#/settings?stage=voice">
@@ -550,7 +527,7 @@ export default function Landing() {
             <div className="hg-model-body">
               <span className="hg-tag-cyan" style={{ justifySelf: 'start' }}>Private Loopback</span>
               <h3>Local Model Runner</h3>
-              <p>Run voice and talking-photo plugins on your own hardware over authenticated loopback HTTP while keeping every asset offline.</p>
+              <p>Run voice and talking-photo plugins on your own hardware through a small program that only your own computer can reach. You bring the models.</p>
             </div>
           </a>
         </div>
@@ -563,7 +540,7 @@ export default function Landing() {
         <p className="hg-sec-sub">Start from a prompt, a template, a portrait photo, or a voice recording. Everything opens in the same studio.</p>
 
         <div className="hg-ways">
-          <div className="hg-ways-tabs" role="tablist" aria-label="Creation workflows">
+          <div className="hg-ways-tabs" role="group" aria-label="Creation workflows">
             {WORKFLOWS.map((w, i) => (
               <button key={w.num} type="button" className="hg-way-tab" aria-pressed={way === i} onClick={() => setWay(i)}>
                 <i>{w.num}</i><span>{w.label}</span>
@@ -593,7 +570,7 @@ export default function Landing() {
     <section className="hg-plain-sec">
       <div className="hg-sec-in">
         <h2>Powerful AI tools for any creator</h2>
-        <p className="hg-sec-sub">Every workflow in the workspace is real, wired to your browser store, and ready without creating an account.</p>
+        <p className="hg-sec-sub">These work today, without creating an account. Some need an AI source you choose. Parts that are still open say so in the app, and are <a className="hg-inline-link" href={repoHref('/blob/main/docs/todo.md')} target="_blank" rel="noreferrer">listed for contributors</a>.</p>
         <div className="hg-tools-grid">
           {CREATOR_TOOLS.map(({ icon: Icon, title, desc, href }) => (
             <a key={title} className="hg-tool-card" href={href}>
@@ -610,27 +587,27 @@ export default function Landing() {
       <div className="hg-sec-in">
         <span className="hg-tag-cyan"><ShieldCheck size={13} />Safety by design</span>
         <h2>Your likeness, protected</h2>
-        <p className="hg-sec-sub">Built-in consent checks, visible AI disclosure, metadata hygiene, and billing safeguards ship on by default.</p>
+        <p className="hg-sec-sub">Permission checks, a visible AI label, removal of photo details and protection against paying twice are on from the start.</p>
         <div className="hg-trust-grid">
           <div className="hg-trust-card">
             <span className="hg-tool-ico"><FileCheck2 size={20} /></span>
             <h3>Photo &amp; voice consent</h3>
-            <p>Both avatar photos and uploaded or recorded voice clips require explicit permission attestation, and consent never travels in exported backup files.</p>
+            <p>Avatar photos and voice recordings both need confirmed permission first, and that permission is never part of a project file.</p>
           </div>
           <div className="hg-trust-card">
             <span className="hg-tool-ico"><ShieldCheck size={20} /></span>
             <h3>AI-generated label</h3>
-            <p>Every project draws a clear &ldquo;AI-generated&rdquo; badge onto previewed and exported frames by default to support transparent synthetic media disclosure.</p>
+            <p>Every project draws a clear &ldquo;AI-generated&rdquo; badge onto the preview and the exported video. It is on until you turn it off.</p>
           </div>
           <div className="hg-trust-card">
             <span className="hg-tool-ico"><EyeOff size={20} /></span>
-            <h3>EXIF stripped locally</h3>
-            <p>Uploaded pictures are redrawn on a local canvas before saving, stripping camera identifiers and GPS coordinates before anything leaves your browser.</p>
+            <h3>Photo details removed</h3>
+            <p>Pictures you upload are redrawn in your browser before they are saved, so the camera and location details are gone before anything is sent.</p>
           </div>
           <div className="hg-trust-card">
             <span className="hg-tool-ico"><Terminal size={20} /></span>
-            <h3>Reload billing guard</h3>
-            <p>In-flight paid requests are tracked across reloads and per-scene locks so the app asks before re-sending anything you may already have been billed for.</p>
+            <h3>No paying twice by accident</h3>
+            <p>Paid requests that were still running when the page closed are remembered, so the app asks before it sends the same thing again.</p>
           </div>
         </div>
       </div>
@@ -687,14 +664,15 @@ export default function Landing() {
             <h3>Open Source</h3>
             <ul>
               <li><a href={repoHref('/blob/main/LICENSE')} target={BRAND.repoUrl ? '_blank' : undefined} rel="noreferrer">Apache-2.0 License</a></li>
-              <li><a href="#/settings">Session Key Storage</a></li>
-              <li><a href="#/avatars">Consent Policy</a></li>
+              <li><a href="#/settings">Where keys are kept</a></li>
+              <li><a href="#/avatars">Photo permission</a></li>
+              <li><a href={repoHref('/blob/main/docs/todo.md')} target="_blank" rel="noreferrer">What is left to build</a></li>
             </ul>
           </div>
         </div>
         <div className="hg-footer-bot">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9, color: '#ffffff', fontWeight: 700 }}><BrandMark size={22} /> {BRAND.name}</span>
-          <span>Independent open-source project (Apache-2.0). Not affiliated with any commercial vendor.</span>
+          <span>Independent open-source project (Apache-2.0). Not affiliated with HeyGen.</span>
         </div>
       </div>
     </footer>

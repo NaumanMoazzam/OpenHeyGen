@@ -1,5 +1,5 @@
 /** The open project: edits, undo, selection and autosave. No React in here. */
-import type { Project, Scene, SceneElement, SceneTake } from '@openheygen/contracts';
+import type { Project, Scene, SceneElement, SceneNote, SceneTake } from '@openheygen/contracts';
 import type { StudioStore } from '@openheygen/studio-core';
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
@@ -96,6 +96,15 @@ export class EditorState {
   removeElement(sceneId: string, id: string): void {
     this.updateScene(sceneId, (s) => ({ ...s, elements: s.elements.filter((e) => e.id !== id) }));
   }
+  /** to is a place in the paint order, where 0 is at the back. */
+  moveElement(sceneId: string, id: string, to: number): void {
+    this.update((p) => {
+      const elements = p.scenes.find((s) => s.id === sceneId)?.elements ?? []; const from = elements.findIndex((e) => e.id === id);
+      if (from < 0 || to < 0 || to >= elements.length || to === from) return p;
+      const next = [...elements]; next.splice(to, 0, ...next.splice(from, 1));
+      return { ...p, scenes: p.scenes.map((s) => (s.id === sceneId ? { ...s, elements: next } : s)) };
+    });
+  }
   addScene(scene: Scene, afterId?: string): void {
     this.update((p) => { const at = afterId ? p.scenes.findIndex((s) => s.id === afterId) + 1 : p.scenes.length; return { ...p, scenes: [...p.scenes.slice(0, at), scene, ...p.scenes.slice(at)] }; });
     this.select(scene.id);
@@ -104,7 +113,7 @@ export class EditorState {
     const { project, sceneId } = this.snap; const at = project.scenes.findIndex((s) => s.id === id);
     if (at < 0 || project.scenes.length < 2) return;
     const neighbour = project.scenes[at + 1] ?? project.scenes[at - 1]!;
-    this.update((p) => ({ ...p, scenes: p.scenes.filter((s) => s.id !== id) }));
+    this.update((p) => ({ ...p, scenes: p.scenes.filter((s) => s.id !== id), ...(p.notes ? { notes: p.notes.filter((n) => n.sceneId !== id) } : {}) }));
     if (sceneId === id) this.select(neighbour.id);
   }
   moveScene(id: string, by: -1 | 1): void {
@@ -115,6 +124,7 @@ export class EditorState {
       return { ...p, scenes };
     });
   }
+  setNotes(change: (notes: SceneNote[]) => SceneNote[]): void { this.update((p) => ({ ...p, notes: change(p.notes ?? []) })); }
   /** Not an undo step: a take costs money, so undo must never throw one away. */
   setTake(sceneId: string, from: Scene, take: SceneTake): void {
     const inputs = takeInputs(from);
@@ -132,7 +142,7 @@ export class EditorState {
   // Saving
 
   flush(): Promise<void> { clearTimeout(this.timer); return this.enqueue(() => this.write(false)); }
-  /** Stop saving for good. Used just before the project is deleted. */
+  /** Stop saving for good. Used when the project goes to the trash. */
   async abandon(): Promise<void> { this.closed = true; clearTimeout(this.timer); await this.queue; }
   async loadLatest(): Promise<boolean> {
     const project = await this.store.projects.get(this.snap.project.id);

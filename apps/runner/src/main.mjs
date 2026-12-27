@@ -20,6 +20,7 @@ try {
   say(`  Open          http://127.0.0.1:${port}${existsSync(join(config.webRoot, 'index.html')) ? '' : '  (build the web app first: npm run build)'}`);
   say(`  Access token  ${token}`);
   say(`                Paste it into AI sources. It is kept in ${file}`);
+  if (port !== 7717) say(`                Also set the address there to http://127.0.0.1:${port}`);
   for (const o of config.allowOrigins) say(`  Also allowed  ${o} (every page on this address, not only this app)`);
   const voices = plugins.filter((p) => p.stage === 'voice');
   say(`  Voices        ${voices.map((p) => `${p.name}, ${p.voices.length} voices`).join('; ') || 'none installed'}`);

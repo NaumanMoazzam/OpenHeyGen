@@ -1,0 +1,70 @@
+/** The script as words, with a marker where the selected layer appears and one where it disappears. */
+import type { Scene, SceneElement } from '@openheygen/contracts';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useEditor } from './context.tsx';
+import { clamp } from './geometry.ts';
+import { rangeTimes, timedWords, wordRange, type TimedWord, type WordRange } from './words.ts';
+
+type Side = 'from' | 'to';
+interface Spot { left: number; top: number }
+
+/** onEdit gets a place in the script, for going back to typing there. */
+export function TimedScript({ scene, element, words, label, onEdit }: { scene: Scene; element: SceneElement; words: TimedWord[]; label: string; onEdit: (at: number) => void }) {
+  const { state, timeline, sceneIndex } = useEditor();
+  const range = wordRange(words, element); const [first, last] = range;
+  const box = useRef<HTMLDivElement>(null); const picked = useRef<Side | null>(null);
+  const [spots, setSpots] = useState<{ from: Spot; to: Spot; rtl: boolean } | null>(null);
+  const length = (timeline.sceneStarts[sceneIndex + 1] ?? timeline.duration) - (timeline.sceneStarts[sceneIndex] ?? 0);
+
+  // Markers sit on top of the words instead of inside them, so one that is being dragged is never replaced.
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const place = () => {
+      const [a, b] = [first, last].map((i) => el.querySelector<HTMLElement>(`[data-word="${i}"]`)); if (!a || !b) return;
+      const rtl = getComputedStyle(el).direction === 'rtl'; const start = { left: a.offsetLeft, top: a.offsetTop }; const end = { left: b.offsetLeft + b.offsetWidth, top: b.offsetTop };
+      setSpots({ rtl, from: rtl ? { ...start, left: a.offsetLeft + a.offsetWidth } : start, to: rtl ? { ...end, left: b.offsetLeft } : end });
+    };
+    place(); const watch = new ResizeObserver(place); watch.observe(el); return () => watch.disconnect();
+  }, [words, first, last]);
+
+  const put = (side: Side, index: number, key?: string) => {
+    const next: WordRange = side === 'from' ? [clamp(index, 0, last), last] : [first, clamp(index, first, words.length - 1)];
+    if (next[0] !== first || next[1] !== last) state.updateElement(scene.id, element.id, rangeTimes(words, next), key ? { key, hold: true } : { key: `time:${element.id}` });
+  };
+  const live = useRef(put); live.current = put;
+  const drag = (e: PointerEvent<HTMLElement>, side: Side) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const handle = document.getElementById(`ed-time-${side}`); if (!handle) return;
+    handle.focus({ preventScroll: true }); handle.setPointerCapture(e.pointerId); const key = `time-drag:${crypto.randomUUID()}`;
+    const onMove = (m: globalThis.PointerEvent) => {
+      const word = document.elementsFromPoint(m.clientX, m.clientY).find((x): x is HTMLElement => x instanceof HTMLElement && x.dataset.word !== undefined && Boolean(box.current?.contains(x)));
+      if (word) live.current(side, Number(word.dataset.word), key);
+    };
+    const stop = () => { handle.removeEventListener('pointermove', onMove); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop); };
+    handle.addEventListener('pointermove', onMove); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
+  };
+  const keys = (e: KeyboardEvent<HTMLElement>, side: Side) => {
+    const at = side === 'from' ? first : last; const on = spots?.rtl ? -1 : 1;
+    const to = ({ ArrowRight: at + on, ArrowLeft: at - on, ArrowUp: at - 1, ArrowDown: at + 1, PageUp: at - 10, PageDown: at + 10, Home: 0, End: words.length - 1 } as Record<string, number>)[e.key];
+    if (to !== undefined) { e.preventDefault(); put(side, to); }
+    else if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); onEdit(words[at]!.at); }
+  };
+  const click = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement; if (target.closest('.ed-time')) return;
+    const word = target.closest<HTMLElement>('[data-word]'); const index = Number(word?.dataset.word);
+    if (word && picked.current) put(picked.current, index); else if (index !== first && index !== last) onEdit(word ? words[index]!.at : scene.script.length);
+  };
+  const handle = (side: Side) => {
+    const index = side === 'from' ? first : last; const seconds = (side === 'from' ? element.from : element.to) * length;
+    return <span key={side} id={`ed-time-${side}`} role="slider" tabIndex={0} className={`ed-time ${side} ${spots?.rtl ? 'rtl' : ''}`} style={spots?.[side]} aria-label={`${element.name} ${side === 'from' ? 'appears' : 'disappears'}`} aria-orientation="horizontal"
+      aria-valuemin={1} aria-valuemax={words.length} aria-valuenow={index + 1} aria-valuetext={side === 'from' ? `When "${words[index]!.text}" starts, ${seconds.toFixed(1)} seconds` : index === words.length - 1 && element.to >= 1 ? 'End of the scene' : `After "${words[index]!.text}", ${seconds.toFixed(1)} seconds`}
+      title={`${side === 'from' ? 'Appears here' : 'Disappears after this word'}. Drag it, or press it and then a word.`} onPointerDown={(e) => drag(e, side)} onFocus={() => { picked.current = side; }} onBlur={() => { picked.current = null; }} onKeyDown={(e) => keys(e, side)} />;
+  };
+  const word = (w: TimedWord, i: number) => <span key={i}>{w.gap}<span data-word={i} className={i === first || i === last ? 'ed-word' : undefined}
+    onPointerDown={i !== first && i !== last ? undefined : (e) => drag(e, first !== last ? (i === first ? 'from' : 'to') : e.nativeEvent.offsetX < e.currentTarget.offsetWidth / 2 ? 'from' : 'to')}>{w.text}</span></span>;
+  return <div ref={box} className="ed-text ed-timed" dir="auto" role="group" aria-label={`${label}. Set when ${element.name} shows`} onMouseDown={(e) => { if (picked.current) e.preventDefault(); }} onClick={click}>
+    {words.slice(0, first).map(word)}<span className="ed-range">{words.slice(first, last + 1).map((w, i) => word(w, first + i))}</span>{words.slice(last + 1).map((w, i) => word(w, last + 1 + i))}{handle('from')}{handle('to')}
+  </div>;
+}
+export const useTimedWords = (scene: Scene): TimedWord[] => useMemo(() => timedWords(scene), [scene]);

@@ -1,5 +1,5 @@
 /** The only place the page wires modules together: storage, settings, keys, providers and navigation. */
-import { type Asset, type ProviderAdapter, type Stage } from '@openheygen/contracts';
+import { type Asset, type Project, type ProviderAdapter, type Stage } from '@openheygen/contracts';
 import { getProvider, providers } from '@openheygen/providers';
 import { type BoundProvider, type StudioStore } from '@openheygen/studio-core';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -61,6 +61,12 @@ export function useCollection<K extends 'projects' | 'avatars' | 'assets' | 'bra
     return () => { live = false; off(); };
   }, [store, name]);
   return items;
+}
+
+/** Projects that are not in the trash. Use this on every page except the trash itself. */
+export function useProjects(): Project[] | undefined {
+  const all = useCollection('projects');
+  return useMemo(() => all?.filter((p) => !p.trashedAt), [all]);
 }
 
 /** Object URL for a stored asset, released automatically. */

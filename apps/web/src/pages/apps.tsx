@@ -1,32 +1,32 @@
-/** Apps hub: quick entry into translation, finished videos, photo avatars, agent and AI sources. */
-import { ArrowUpRight, Blocks, Film, ImagePlus, Languages, LayoutTemplate, Sparkles } from 'lucide-react';
-import { Page } from './common/ui.tsx';
-
-const APPS = [
-  { href: '#/translate', title: 'Video Translate', desc: 'Translate project scripts into another language with side-by-side proofreading.', icon: Languages, tone: 'cyan', tag: 'Built-in' },
-  { href: '#/videos', title: 'Exported Videos', desc: 'Watch, download, and manage finished MP4 and WebM videos rendered in this browser.', icon: Film, tone: 'violet', tag: 'Library' },
-  { href: '#/avatars?new=video', title: 'Photo to Video', desc: 'Turn a single consented portrait photo into a speaking presenter in seconds.', icon: ImagePlus, tone: 'blue', tag: 'Quick start' },
-  { href: '#/agent', title: 'Video Agent', desc: 'Draft a structured multi-scene storyboard from a short idea and open it in AI Studio.', icon: Sparkles, tone: 'indigo', tag: 'AI workflow' },
-  { href: '#/templates', title: 'Templates Gallery', desc: 'Start from original landscape, portrait, and square multi-scene layouts.', icon: LayoutTemplate, tone: 'teal', tag: '8 layouts' },
-  { href: '#/settings', title: 'AI Sources & Local Runner', desc: 'Connect hosted API keys or your own machine for private local voice and video plugins.', icon: Blocks, tone: 'slate', tag: 'BYOK / Local' },
-] as const;
+import { BRAND, Notice } from '@openheygen/ui-theme';
+import { ArrowRight } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { go } from '../router.ts';
+import { useApp } from '../services.tsx';
+import { useFrame } from '../shell/frame.ts';
+import { apps, featured, groups, type AppItem, type Group } from './apps/apps-data.ts';
+import { Art, BannerArt, FeaturedArt } from './apps/art.tsx';
+import { draftProject } from './common/projects.ts';
+import { useTask } from './common/use-task.ts';
+import './apps/apps.css';
 
 export default function Apps() {
-  return <Page title="Apps" intro="Specialized workflows and utilities built right into your workspace.">
-    <ul className="pg-apps">
-      {APPS.map(({ href, title, desc, icon: Icon, tone, tag }) => (
-        <li key={href}>
-          <a className="card pg-app-card" href={href}>
-            <div className="pg-row pg-between">
-              <span className={`pg-app-icon pg-tone-${tone}`} aria-hidden="true"><Icon size={20} /></span>
-              <span className="chip">{tag}</span>
-            </div>
-            <h3>{title}</h3>
-            <p className="small muted">{desc}</p>
-            <span className="pg-app-open small">Open <ArrowUpRight size={14} /></span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  </Page>;
+  const { store } = useApp(); const { openImport } = useFrame(); const task = useTask();
+  const [shown, setShown] = useState<Group | 'all'>('all');
+  useEffect(() => { document.title = `Apps - ${BRAND.name}`; }, []);
+  const opener = ({ target, title }: AppItem, className: string, children: ReactNode, label?: string) => typeof target === 'object' && 'href' in target
+    ? <a className={className} href={target.href} aria-label={label}>{children}</a>
+    : <button type="button" className={className} aria-label={label} disabled={task.busy} onClick={() => { if (target === 'script-file') openImport(); else void task.run(async () => {
+      const project = draftProject(target.studio ? { title } : {}); await store.projects.put(project); go(`studio/${project.id}${target.studio ? `?tool=${target.studio}` : ''}`);
+    }); }}>{children}</button>;
+  const listed = (g: Group) => apps.filter((a) => (a.group === g && (shown === g || !a.extra)) || (shown === g && a.also === g));
+  return <div className="ap">
+    <h1>App library</h1>
+    <section className="ap-banner"><div><h2>Prompt to video</h2><p>Say what the video is about and who will watch it.{' '}<br />The agent turns that into a plan, a script and scenes.</p><a className="ap-glass" href="#/agent">Open video agent<ArrowRight size={16} aria-hidden="true" /></a></div><BannerArt /></section>
+    <div className="ap-filter" role="group" aria-label="Show">{[{ id: 'all' as const, label: 'All apps' }, ...groups].map((g) => <button key={g.id} type="button" aria-pressed={shown === g.id} onClick={() => setShown(g.id)}>{g.label}</button>)}</div>
+    {task.error ? <Notice tone="danger">{task.error}</Notice> : null}
+    {shown === 'all' ? <ul className="ap-featured">{featured.map((id) => apps.find((a) => a.id === id)!).map((a) => <li key={a.id}><FeaturedArt kind={a.id} /><h2>{a.title}</h2>{opener(a, 'ap-glass', <>Open {/^[A-Z]{2}/.test(a.title) ? a.title : a.title.toLowerCase()}<ArrowRight size={16} aria-hidden="true" /></>)}</li>)}</ul> : null}
+    {groups.filter((g) => (shown === 'all' ? g.id !== 'interactive' : shown === g.id)).map((g) => <section key={g.id} className={`ap-group ap-${g.id}`}><h2>{g.heading[0]}<em>{g.heading[1]}</em>{g.heading[2]}<br />{g.heading[3]}</h2>
+      <ul>{listed(g.id).map((a) => <li key={a.id}><Art kind={a.id} />{a.isNew ? <span className="ap-new">New</span> : null}<div><div><h3 title={a.title}>{a.title}</h3><p>{a.text}</p></div>{opener(a, 'ap-go', <ArrowRight size={16} aria-hidden="true" />, `Open ${a.title}`)}</div></li>)}</ul></section>)}
+  </div>;
 }

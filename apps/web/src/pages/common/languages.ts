@@ -1,0 +1,1 @@
+export const LANGUAGES = ['Arabic', 'Bengali', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Dutch', 'English', 'French', 'German', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Persian', 'Polish', 'Portuguese (Brazil)', 'Russian', 'Spanish', 'Swahili', 'Thai', 'Turkish', 'Ukrainian', 'Urdu', 'Vietnamese'];

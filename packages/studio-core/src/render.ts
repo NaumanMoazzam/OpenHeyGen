@@ -93,11 +93,24 @@ class Player {
     await Promise.race([this.audio.resume(), new Promise((r) => { setTimeout(r, 1500); })]);
     if (turn !== this.turn) return;
     if (this.audio.state !== 'running') throw new Error(`Your browser blocked the sound. ${this.hooks.strict ? 'Start the export' : 'Press play'} again.`);
+    if (!await this.clockMoves(turn)) {
+      if (turn !== this.turn) return;
+      throw new Error('The sound on this device did not start. Check your sound settings, then try again.');
+    }
     await this.show(this.position, turn);
     if (turn !== this.turn) return;
     this.playing = true;
     this.schedule(onStart);
     this.tick();
+  }
+  /** A sleeping sound device can take seconds to wake after the browser says "running". Recording before that adds a silent, still start. */
+  private async clockMoves(turn: number): Promise<boolean> {
+    const from = this.audio.currentTime;
+    for (let i = 0; i < 200 && turn === this.turn; i++) {
+      if (this.audio.currentTime > from) return true;
+      await new Promise((r) => { setTimeout(r, 25); });
+    }
+    return false;
   }
   pause(): void {
     this.turn++;
@@ -308,8 +321,9 @@ export function pickRecordingType(supported: (type: string) => boolean): string 
 export async function renderProblems(project: Project, store: StudioStore): Promise<string[]> {
   if (!project.scenes.length) return ['Add a scene first.'];
   const avatars = await store.avatars.list();
+  const recordings = (await Promise.all(project.scenes.map((s) => (s.audioAssetId ? store.assets.get(s.audioAssetId) : undefined)))).filter((a) => a !== undefined);
   const problems = await Promise.all(project.scenes.map(async (scene, i) => {
-    const blocked = sceneProblems(scene, avatars).find((p) => p.code === 'no-avatar' || p.code === 'no-consent' || p.code === 'no-audio-consent');
+    const blocked = sceneProblems(scene, avatars, recordings).find((p) => p.code === 'no-avatar' || p.code === 'no-consent' || p.code === 'no-recording-consent');
     if (blocked) return `Scene ${i + 1}: ${blocked.message}`;
     if (!scene.take?.segments.length) return `Scene ${i + 1} is not generated yet. Generate it, then export.`;
     return await isTakeCurrent(scene) ? null : `Scene ${i + 1} changed after it was generated. Generate it again, then export.`;
@@ -317,12 +331,16 @@ export async function renderProblems(project: Project, store: StudioStore): Prom
   return problems.filter((p) => p !== null);
 }
 
+const recordingType = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? null : pickRecordingType((t) => MediaRecorder.isTypeSupported(t)));
+/** Check before the user pays for anything that could then not be exported. */
+export const canExport = (): boolean => recordingType() !== null;
+
 /** Records the project in real time. Rejects before recording if any scene is not ready. */
 export async function renderProject({ store, project, signal, onProgress }: RenderOptions): Promise<RenderResult> {
   throwIfCancelled(signal);
   const problems = await renderProblems(project, store);
   if (problems.length) throw new Error(problems.join(' '));
-  const type = typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? null : pickRecordingType((t) => MediaRecorder.isTypeSupported(t));
+  const type = recordingType();
   if (!type) throw new Error('This browser cannot record video. Use a current version of Chrome, Edge, Firefox or Safari.');
 
   const canvas = document.createElement('canvas');

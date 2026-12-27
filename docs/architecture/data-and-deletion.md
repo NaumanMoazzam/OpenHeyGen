@@ -1,36 +1,43 @@
-# Data Ownership, Migrations, and Deletion
+# Data and deletion
 
-Checked on 2026-12-25. Companions: [ARCHITECTURE.md](../../ARCHITECTURE.md).
+## Where data lives today
 
-## 1. Storage layout by host
+Everything is in the browser, in a database called IndexedDB. Each web address has its own. `localhost` and `127.0.0.1` count as different addresses.
 
-| Record | Pages / Browser (`works`) | Runner v2 (`plan`) | Logical owner |
-|---|---|---|---|
-| Projects & scenes | IndexedDB `projects` | Postgres `projects` schema | `projects` |
-| Avatars (photos/looks) | IndexedDB `avatars` | Postgres `avatars` schema | `avatars` |
-| Consent attestations | Embedded in `Avatar.consent` and `Scene.audioConsent` (v1) | Postgres `consent` schema keyed by `person_id` | `consent` |
-| Takes (generated clips) | Embedded in `Scene.take` + blobs in `assets` (v1) | Postgres `video` schema keyed by `(scene_id, input_hash)` | `video` |
-| Media blobs | IndexedDB `assets` | Local directory or S3-compatible object store | `files` |
-| Exported videos | IndexedDB `exports` + blobs in `assets` | Postgres `exports` schema + object store | `exports` |
-| Brand kits | IndexedDB `brandKits` | Postgres `brand` schema | `brand` |
-| Provider keys | `sessionStorage` by default; `localStorage` only if ticked | Envelope-encrypted; master key outside Postgres | `keys` |
-| In-flight paid guards | `localStorage` (`ov.inflight.v1`) + Web Locks | Postgres `jobs` table with expiring leases | `jobs` |
+| Data | Where | Notes |
+|---|---|---|
+| Projects, templates in use, brand kits | IndexedDB | Saved as you type |
+| Photos, recordings, music, generated voices and scenes, exports | IndexedDB | A generated file remembers its project |
+| Consent answers | With the photo or recording they are about | Never included in a project file |
+| Paid work not collected yet | IndexedDB | A job number and the source. No script, photo or key |
+| Keys and tokens | This tab, or this device if you ask | Readable by other pages on the same address |
+| Settings, folder names, glossary, liked voices | Browser storage | |
 
-## 2. Origin scoping and project portability
+The browser can delete all of this, for example when space runs low or when you clear site data. Export a project file to keep a copy.
 
-- **One home per project.** There is no implicit background sync between a hosted Pages origin and a local runner. Whichever origin opens the project owns its IndexedDB store and runs its jobs (using the local runner purely as a stage provider when connected remotely).
-- **Canonical runner address.** Browser storage for `http://localhost:7717` and `http://127.0.0.1:7717` is completely separate. The runner prints `http://127.0.0.1:7717`; v1.1 redirects `localhost` requests to `127.0.0.1` and warns when `--port` changes so projects and saved keys never appear missing.
-- **Validated `.json` project files (`works`).** `apps/web/src/pages/projects/project-file.ts` exports a self-contained JSON bundle (capped at 350 MB) and validates every field on import: rejects unknown versions, hostile MIME types (including `image/svg+xml`), duplicate IDs, and broken references; assigns fresh UUIDs so an imported file can never overwrite an existing confirmed avatar photo; and strips every `attestedAt` consent timestamp so recipients must confirm permission locally.
+## What deleting covers
 
-## 3. Planned v1-to-v2 schema extractions
+| You delete | Removed here | Not removed |
+|---|---|---|
+| A project, from the page or the studio | Nothing yet. It moves to the trash and can be restored. The trash is never emptied by itself | |
+| A project in the trash, for ever | Its voices and scenes, including earlier versions | Files that another project uses. Finished exports |
+| An avatar | The photo, if nothing else uses it | Scenes already made with it |
+| Everything, in AI sources | Keys, projects, files, consent answers, job records, folders, glossary, liked voices, settings | |
 
-To preserve strict module independence as concurrent server workers arrive in v2:
-1. **`Person`-scoped consent (`consent`):** Extract `Person { id, name }`, link `Avatar` looks, cloned `Voice` records, and uploaded speech assets to `personId`, and store `Consent` once per `(personId, scope)`. Withdrawing consent for a person immediately blocks new jobs, cancels queued jobs, deletes cached `voice-*` and `face-*` assets derived from that person, and flags existing exports.
-2. **`voiceRef` indirection (`voices`):** Replace direct `{ providerId, voiceId }` inside `Scene` with a logical `voiceRef` owned by `voices` so swapping a local TTS plugin (for example Kokoro to VoxCPM2) is a single `"Re-link voice"` operation across all projects rather than editing every scene.
-3. **Separate `takes` collection (`video`):** Store completed takes outside the `Project` document so background generation finishing Scene 3 never races with live script edits in Scene 1.
-4. **Reference-counted media (`files`):** Replace ad-hoc collection scans (`removeUnusedAssets`) with `files.addRef(assetId, ownerRef)`, `files.dropRef(assetId, ownerRef)`, and `madeFrom: { assetIds, personId }`. Only `files` deletes unreferenced blobs after a grace window (never while an active job lease holds a reference), ensuring orphaned `voice-*` and `face-*` cache blobs are also purged when a `person.deleted` event fires.
+**Copies at an online source stay there.** ImagineArt keeps uploads until you delete them in your account. The app asks fal to delete files after one day, but cannot check that it did.
 
-## 4. Atomic job completion and multi-tenant isolation (`plan` for v2b-1)
+## Plan
 
-- **Job outbox:** When a worker finishes a paid or GPU job, it writes the output blob under a deterministic key derived from `jobId`, then commits one `jobs` transaction marking `succeeded`, recording cost, and inserting an `event-log` outbox row. `video`, `usage`, and `webhooks` consume the outbox idempotently; startup recovery finishes any half-applied outbox rows.
-- **`Caller` context and workspace boundaries:** Every L1 and L3 call in v2 takes `Caller { workspaceId, actorId, jobId, traceId }` as its first parameter (fixed local constant in the browser). Every Postgres table enforces row-level security on `workspace_id`, every cache hash and storage path prefixes `workspaceId` so two tenants never share a cached talking-photo clip, each worker runs in a wiped per-job temp directory, and contract tests verify cross-workspace reads always fail.
+- `files` counts who uses each file. Deleting something removes a use, and a file goes when no uses are left. Today the app searches every project instead, which gets slower as the library grows.
+- `people` owns a person's consent, looks and voices. Withdrawing consent then blocks or deletes everything made from them in one step, and lists what was sent to which source.
+- On a server, every record carries its workspace from the first day.
+- A project has one home, the browser or the runner. You move it with a project file. There is no automatic syncing.
+
+Four changes to the stored data prepare this. Each one needs a database step in `packages/studio-core/src/store.ts` or a project step in `project.ts`:
+
+1. **Person.** A record with a name. Avatars, cloned voices and recordings point to it, and it has one consent answer for each kind of use.
+2. **Voice by reference.** A scene names one of your voices instead of a source and its number, so changing the source is one action and not an edit in every scene.
+3. **Takes on their own.** Finished takes move out of the project, so that a scene that finishes in the background never competes with your typing.
+4. **Counted files.** Each file knows who uses it and what it was made from. It is removed only after a waiting time, and never while a job needs it.
+
+On a server, finishing a job is one step: the file is written under the job's number, then the result, the cost and the message to other modules are stored together. After a crash, a half-finished step is completed at the next start.

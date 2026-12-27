@@ -1,3 +1,4 @@
+import type { StubId } from '../stubs/index.ts';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 interface PopoverProps {
@@ -31,10 +32,10 @@ export function Popover({ label, trigger, className = 'btn', title, disabled, me
       onBeforeToggle={(e) => { if (e.newState === 'open') { setOpen(true); place(); } }}
       onToggle={(e) => {
         if (e.newState === 'closed') { setOpen(false); return; }
-        place(); panel.current?.querySelector<HTMLElement>('button:not(:disabled), input, select')?.focus();
+        place(); panel.current?.querySelector<HTMLElement>('button:not(:disabled), input, select, textarea')?.focus();
       }}>{open ? children(close) : null}</div>
   </>;
 }
-export function MenuItem({ icon, danger, disabled, checked, onClick, children }: { icon?: ReactNode; danger?: boolean; disabled?: boolean; checked?: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked} className={`ed-item ${danger ? 'danger' : ''}`} disabled={disabled} onClick={onClick}>{icon}<span>{children}</span></button>;
+export function MenuItem({ icon, danger, disabled, checked, stub, onClick, children }: { icon?: ReactNode; danger?: boolean; disabled?: boolean; checked?: boolean; /** Marks an item whose part is not built yet. onClick still opens the window. */ stub?: StubId; onClick: () => void; children: ReactNode }) {
+  return <button type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked} data-stub={stub} className={`ed-item ${danger ? 'danger' : ''}`} disabled={disabled} onClick={onClick}>{icon}<span>{children}</span></button>;
 }

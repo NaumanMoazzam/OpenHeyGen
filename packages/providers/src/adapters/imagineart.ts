@@ -3,7 +3,7 @@
  * Resolutions and prices are from the public GET /models and GET /cost, which list 480p at half the 720p price.
  */
 import type { ImageStage, ProviderAdapter, RunContext, TalkingPhotoRequest, TalkingPhotoStage } from '@openheygen/contracts';
-import { HttpError, checked, createClient, mimeOf, poll, roundUsd, secretFrom, textAt, type Client } from '../http.ts';
+import { HttpError, checked, createClient, isGone, jobGone, mimeOf, poll, roundUsd, secretFrom, submit, textAt, type Client } from '../http.ts';
 
 const ID = 'imagineart'; const NAME = 'ImagineArt';
 const MAX_UPLOAD = 100 * 1024 * 1024;
@@ -39,19 +39,29 @@ async function upload(c: Client, file: Blob, fallbackType: string, what: string)
   return `https://asset.imagine.art/processed/${encodeURIComponent(id)}`;
 }
 
-/** Starts a job and waits for the address of its first result. */
-async function generate(c: Client, ctx: RunContext, kind: 'image' | 'video', body: { model: string; input: Record<string, string> }): Promise<string> {
-  const id = c.need(await c.post(`/${kind}/generate`, body), 'data.id');
+const LATER = 'Try again to go on waiting for the same job. You will not pay for it twice.';
+/** Starts a job, or picks up an earlier one, and waits for the address of its first result. */
+async function generate(c: Client, ctx: RunContext, kind: 'image' | 'video', makeBody: () => Promise<{ model: string; input: Record<string, string> }>): Promise<string> {
+  let id = ctx.job?.resume ?? '';
+  if (!id) {
+    const body = await makeBody();
+    id = c.need(await submit(ctx, ID, NAME, () => c.post(`/${kind}/generate`, body)), 'data.id');
+    await ctx.job?.accepted(id);
+  }
   ctx.onProgress?.({ phase: 'queued' });
   try {
     return await poll(c, {
       everyMs: kind === 'image' ? 3000 : 5000, timeoutMs: 600_000,
-      timeoutMessage: `${NAME} has not finished after 10 minutes. It may still finish and be charged, so check your ${NAME} account before you try again.`,
+      patienceMs: 1_800_000,
+      lostMessage: `Lost the connection to ${NAME}. The job may still finish and be charged. ${ctx.job ? LATER : `Check your ${NAME} account before you try again.`}`,
+      timeoutMessage: `${NAME} has not finished after 10 minutes. It may still finish and be charged. ${ctx.job ? LATER : `Check your ${NAME} account before you try again.`}`,
+      onFault: () => ctx.onProgress?.({ phase: 'running', note: 'Connection lost. Waiting for it to come back' }),
       step: async () => {
         const reply = await c.get(`/generations/${encodeURIComponent(id)}/status`);
         const status = textAt(reply, 'data.status');
         if (status === 'completed') return c.need(reply, `data.${kind}s.0.url`);
         if (status === 'failed') {
+          await ctx.job?.over();
           const said = textAt(reply, 'data.error') ?? textAt(reply, 'data.message');
           throw c.fail('unknown', `${NAME} could not make this ${kind}, and refunded it.${kind === 'video' ? ' Use a clear, front-facing photo with one face and clean speech.' : ' Change the description, then try again.'}${said ? ` ${NAME} said: ${c.clean(said)}` : ''}`);
         }
@@ -62,6 +72,7 @@ async function generate(c: Client, ctx: RunContext, kind: 'image' | 'video', bod
   } catch (e) {
     // The API has no way to stop a job, so do not let the user think it cost nothing.
     if (ctx.signal.aborted) throw c.fail('cancelled', `Stopped waiting. ${NAME} had already started, so it may still charge you.`);
+    if (isGone(e)) throw await jobGone(ctx, ID, NAME);
     throw e;
   }
 }
@@ -73,10 +84,12 @@ const talkingPhoto: TalkingPhotoStage = {
     const prompt = req.motionPrompt?.trim() ?? '';
     if (!(req.durationSec >= 1 && req.durationSec <= 60)) throw c.fail('invalid-input', `${NAME} needs 1 to 60 seconds of speech at a time. Change the length of this scene.`);
     if (prompt.length > 500) throw c.fail('invalid-input', `Shorten the motion description to 500 characters. It has ${prompt.length}.`);
-    ctx.onProgress?.({ phase: 'uploading' });
-    const image_url = await upload(c, req.photo, 'image/jpeg', 'photo');
-    const audio_url = await upload(c, req.audio, 'audio/mpeg', 'voice');
-    const url = await generate(c, ctx, 'video', { model: 'imagineart-frame-1.0', input: { image_url, audio_url, resolution: req.resolution, ...(prompt && { prompt }) } });
+    const url = await generate(c, ctx, 'video', async () => {
+      ctx.onProgress?.({ phase: 'uploading' });
+      const image_url = await upload(c, req.photo, 'image/jpeg', 'photo');
+      const audio_url = await upload(c, req.audio, 'audio/mpeg', 'voice');
+      return { model: 'imagineart-frame-1.0', input: { image_url, audio_url, resolution: req.resolution, ...(prompt && { prompt }) } };
+    });
     ctx.onProgress?.({ phase: 'downloading' });
     return { video: await c.download(url, 'video/mp4') };
   },
@@ -91,7 +104,7 @@ const image: ImageStage = {
     const c = connect(ctx);
     const text = prompt.trim();
     if (!text || text.length > 2000) throw c.fail('invalid-input', 'Describe the image in 1 to 2,000 characters.');
-    const url = await generate(c, ctx, 'image', { model: 'imagineart-2.0', input: { prompt: text, aspect_ratio: aspect } });
+    const url = await generate(c, ctx, 'image', async () => ({ model: 'imagineart-2.0', input: { prompt: text, aspect_ratio: aspect } }));
     ctx.onProgress?.({ phase: 'downloading' });
     return { image: await c.download(url, 'image/png') };
   },

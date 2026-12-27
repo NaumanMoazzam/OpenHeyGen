@@ -1,6 +1,6 @@
 # Local runner
 
-Serves the app on your own computer and runs AI models you have installed. Plain Node 22, no packages to install.
+Serves the app on your own computer and runs AI models you have installed. Plain Node.js 22.18 or later, no packages to install.
 
 ```
 npm run local

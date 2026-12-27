@@ -1,10 +1,7 @@
-// .mts because the boundary check treats every .ts file here as page code, which may not import vitest.
 import type { Project, Scene, SceneTake, TextElement } from '@openheygen/contracts';
 import type { StudioStore } from '@openheygen/studio-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { move, resize } from './geometry.ts';
-import { clearInFlight, interruptedJobsFor, isPaidOrRemotePlan, markInFlight, type KeyStore } from './inflight.ts';
-import type { ScenePlan } from './generate.ts';
 import { type EditorState, openProject } from './state.ts';
 
 const text = (id: string): TextElement => ({ id, name: id, type: 'text', text: id, color: '#000', size: 40, weight: 600, align: 'left', x: 0, y: 0, w: 0.5, h: 0.1, from: 0, to: 1 });
@@ -67,6 +64,16 @@ describe('scenes and selection', () => {
     state.addElements('a', [text('n')]); expect(current().elementId).toBe('n');
     state.undo(); expect(current().elementId).toBeNull();
   });
+  it('moves a layer in the paint order, and ignores places that do not exist', () => {
+    state.addElements('a', [text('n'), text('m')]); const ids = () => current().project.scenes[0]!.elements.map((e) => e.id);
+    state.moveElement('a', 'm', 0); expect(ids()).toEqual(['m', 'a-t', 'n']); state.undo(); expect(ids()).toEqual(['a-t', 'n', 'm']);
+    state.moveElement('a', 'm', 3); state.undo(); expect(ids()).toEqual(['a-t']);
+  });
+  it('keeps notes in undo, and deletes them with their scene', () => {
+    const note = { id: 'n', sceneId: 'b', text: 'Check', createdAt: 1, done: false };
+    state.setNotes((notes) => [...notes, note]); state.setNotes((notes) => notes.map((n) => ({ ...n, done: true }))); state.undo(); expect(current().project.notes).toEqual([note]);
+    state.removeScene('b'); expect(current().project.notes).toEqual([]); state.undo(); expect(current().project.notes).toEqual([note]);
+  });
   it('inserts after the given scene', () => {
     state.addScene(scene('c'), 'a'); expect(current().project.scenes.map((s) => s.id)).toEqual(['a', 'c', 'b']);
   });
@@ -114,33 +121,4 @@ describe('geometry', () => {
     expect(resize(box, 'e', -9, 0)).toMatchObject({ x: 0.2, w: 0.02 });
   });
   it('keeps the shape when asked', () => { const b = resize(box, 'se', 0.4, 0, true); expect(b.w / b.h).toBeCloseTo(2); });
-});
-
-describe('in-flight reload protection', () => {
-  function dictStore(): KeyStore {
-    const map = new Map<string, string>();
-    return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => { map.set(k, v); }, removeItem: (k) => { map.delete(k); } };
-  }
-  it('flags interrupted paid requests after reload and prunes scenes whose takes already saved', () => {
-    const kv = dictStore();
-    markInFlight({ projectId: 'p', sceneId: 'a', sceneIndex: 0, inputHash: 'h-a', providers: ['Remote Voice'], cost: 'About $0.12', startedAt: 10 }, kv);
-    markInFlight({ projectId: 'p', sceneId: 'b', sceneIndex: 1, inputHash: 'h-b', providers: ['Remote Face'], cost: 'About $0.40', startedAt: 20 }, kv);
-    expect(interruptedJobsFor(current().project, kv).map((j) => j.sceneId)).toEqual(['a', 'b']);
-
-    // Scene 'a' finished saving its take right before unload, so it should not warn.
-    state.setTake('a', current().project.scenes[0]!, take('h-a'));
-    expect(interruptedJobsFor(current().project, kv).map((j) => j.sceneId)).toEqual(['b']);
-
-    clearInFlight('p', 'b', kv);
-    expect(interruptedJobsFor(current().project, kv)).toEqual([]);
-  });
-  it('tracks remote or priced plans and skips pure browser free plans', () => {
-    const basePlan: ScenePlan = { scene: scene('a'), index: 0, state: 'needed', problems: [], voice: null, estimate: { usd: 0, note: '' } };
-    const browserFace = { adapter: { manifest: { id: 's', name: 'S', tagline: '', location: 'browser' as const, stages: ['talking-photo' as const], credentials: [], dataSent: '', worksInBrowser: true }, check: async () => ({ ok: true, message: '' }) }, credentials: {} };
-    const remoteFace = { ...browserFace, adapter: { ...browserFace.adapter, manifest: { ...browserFace.adapter.manifest, location: 'remote' as const } } };
-    expect(isPaidOrRemotePlan(basePlan, browserFace)).toBe(false);
-    expect(isPaidOrRemotePlan(basePlan, remoteFace)).toBe(true);
-    expect(isPaidOrRemotePlan({ ...basePlan, estimate: { usd: 0.25, note: '' } }, browserFace)).toBe(true);
-    expect(isPaidOrRemotePlan({ ...basePlan, estimate: { usd: null, note: 'Unknown' } }, browserFace)).toBe(true);
-  });
 });
