@@ -1,12 +1,12 @@
 /** The canvas. Pixels come from drawFrame. Selection is a transparent layer on top. */
 import { FRAME_SIZE, type SceneElement, type TextElement } from '@openheygen/contracts';
-import { avatarBox, drawFrame, FRAME_FONT_FAMILY } from '@openheygen/studio-core';
+import { avatarBox, drawFrame, FRAME_FONT_FAMILY, layerTiming, visibleLayers } from '@openheygen/studio-core';
+import { MenuItem, Popover } from '@openheygen/ui-theme';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useEditor, usePlayer } from './context.tsx';
 import { clamp, fit, HANDLES, move, resize, type Box, type Handle } from './geometry.ts';
 import { percent } from './controls.tsx';
-import { MenuItem, Popover } from './menu.tsx';
 import { AVATAR } from './state.ts';
 import { AvatarToolbar, ElementToolbar } from './toolbar.tsx';
 
@@ -60,17 +60,20 @@ export function Stage() {
 
   const length = (timeline.sceneStarts[sceneIndex + 1] ?? timeline.duration) - (timeline.sceneStarts[sceneIndex] ?? 0);
   const at = length > 0 ? Math.max(0, time) / length : 0;
+  const preview = live.scenes[sceneIndex]!;
+  const selectionTiming = ed.element && layerTiming(preview, ed.element);
   // Selecting a layer that is not on screen yet moves the playhead to where it appears.
   useEffect(() => {
-    const e = ed.element; if (!e || e.hidden || playing) return;
-    if (at < e.from || (at >= e.to && e.to < 1)) player.seek(e.from * length + 0.001);
-  }, [ed.element?.id, ed.element?.from, ed.element?.to]);
+    if (!selectionTiming || ed.element?.hidden || playing) return;
+    const { from, to } = selectionTiming;
+    if (at < from || (at >= to && to < 1)) player.seek(from * length + 0.001);
+  }, [ed.element?.id, selectionTiming?.from, selectionTiming?.to]);
 
   const items = useMemo<Item[]>(() => {
     const a = avatarBox(scene.layout, frame);
     return [...(scene.avatarId ? [{ id: AVATAR, name: 'Avatar', element: null, box: { x: a.x / frame.width, y: a.y / frame.height, w: a.width / frame.width, h: a.height / frame.height } }] : []),
-      ...scene.elements.filter((e) => !e.hidden && at >= e.from && (at < e.to || e.to >= 1)).map((e) => ({ id: e.id, name: e.name, element: e, box: { x: e.x, y: e.y, w: e.w, h: e.h } }))];
-  }, [scene, frame, at]);
+      ...visibleLayers(preview, Math.max(0, time)).map((e) => ({ id: e.id, name: e.name, element: e, box: { x: e.x, y: e.y, w: e.w, h: e.h } }))];
+  }, [scene, frame, preview, time]);
 
   // item and scene are the ones from the start of a drag, so scaling does not build on itself.
   const place = (item: Item, box: Box, key?: string) => {

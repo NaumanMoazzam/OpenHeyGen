@@ -1,17 +1,20 @@
 /** The script as words, with a marker where the selected layer appears and one where it disappears. */
 import type { Scene, SceneElement } from '@openheygen/contracts';
+import { layerTiming, setLayerCue } from '@openheygen/studio-core';
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useEditor } from './context.tsx';
 import { clamp } from './geometry.ts';
-import { rangeTimes, timedWords, wordRange, type TimedWord, type WordRange } from './words.ts';
+import { rangeCue, timedWords, wordRange, type TimedWord, type WordRange } from './words.ts';
 
 type Side = 'from' | 'to';
 interface Spot { left: number; top: number }
 
 /** onEdit gets a place in the script, for going back to typing there. */
 export function TimedScript({ scene, element, words, label, onEdit }: { scene: Scene; element: SceneElement; words: TimedWord[]; label: string; onEdit: (at: number) => void }) {
-  const { state, timeline, sceneIndex } = useEditor();
-  const range = wordRange(words, element); const [first, last] = range;
+  const { state, timeline, sceneIndex, live: project } = useEditor();
+  const preview = project.scenes[sceneIndex]!;
+  const timing = layerTiming(preview, element);
+  const [first, last] = wordRange(words, timing);
   const box = useRef<HTMLDivElement>(null); const picked = useRef<Side | null>(null);
   const [spots, setSpots] = useState<{ from: Spot; to: Spot; rtl: boolean } | null>(null);
   const length = (timeline.sceneStarts[sceneIndex + 1] ?? timeline.duration) - (timeline.sceneStarts[sceneIndex] ?? 0);
@@ -29,7 +32,15 @@ export function TimedScript({ scene, element, words, label, onEdit }: { scene: S
 
   const put = (side: Side, index: number, key?: string) => {
     const next: WordRange = side === 'from' ? [clamp(index, 0, last), last] : [first, clamp(index, first, words.length - 1)];
-    if (next[0] !== first || next[1] !== last) state.updateElement(scene.id, element.id, rangeTimes(words, next), key ? { key, hold: true } : { key: `time:${element.id}` });
+    if (next[0] === first && next[1] === last) return;
+    // Moving one handle preserves a deliberate word choice at the other edge.
+    const edges = rangeCue(words.length, next);
+    if (element.cue) {
+      if (side === 'from') edges.end = element.cue.end;
+      else edges.start = element.cue.start;
+    }
+    const { from, to, cue } = setLayerCue(preview, element, edges);
+    state.updateElement(scene.id, element.id, { from, to, cue }, key ? { key, hold: true } : { key: `time:${element.id}` });
   };
   const live = useRef(put); live.current = put;
   const drag = (e: PointerEvent<HTMLElement>, side: Side) => {
@@ -56,9 +67,9 @@ export function TimedScript({ scene, element, words, label, onEdit }: { scene: S
     if (word && picked.current) put(picked.current, index); else if (index !== first && index !== last) onEdit(word ? words[index]!.at : scene.script.length);
   };
   const handle = (side: Side) => {
-    const index = side === 'from' ? first : last; const seconds = (side === 'from' ? element.from : element.to) * length;
+    const index = side === 'from' ? first : last; const seconds = (side === 'from' ? timing.from : timing.to) * length;
     return <span key={side} id={`ed-time-${side}`} role="slider" tabIndex={0} className={`ed-time ${side} ${spots?.rtl ? 'rtl' : ''}`} style={spots?.[side]} aria-label={`${element.name} ${side === 'from' ? 'appears' : 'disappears'}`} aria-orientation="horizontal"
-      aria-valuemin={1} aria-valuemax={words.length} aria-valuenow={index + 1} aria-valuetext={side === 'from' ? `When "${words[index]!.text}" starts, ${seconds.toFixed(1)} seconds` : index === words.length - 1 && element.to >= 1 ? 'End of the scene' : `After "${words[index]!.text}", ${seconds.toFixed(1)} seconds`}
+      aria-valuemin={1} aria-valuemax={words.length} aria-valuenow={index + 1} aria-valuetext={side === 'from' ? `When "${words[index]!.text}" starts, ${seconds.toFixed(1)} seconds` : index === words.length - 1 && timing.to >= 1 ? 'End of the scene' : `After "${words[index]!.text}", ${seconds.toFixed(1)} seconds`}
       title={`${side === 'from' ? 'Appears here' : 'Disappears after this word'}. Drag it, or press it and then a word.`} onPointerDown={(e) => drag(e, side)} onFocus={() => { picked.current = side; }} onBlur={() => { picked.current = null; }} onKeyDown={(e) => keys(e, side)} />;
   };
   const word = (w: TimedWord, i: number) => <span key={i}>{w.gap}<span data-word={i} className={i === first || i === last ? 'ed-word' : undefined}

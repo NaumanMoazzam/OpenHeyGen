@@ -1,13 +1,13 @@
 import type { SceneElement } from '@openheygen/contracts';
-import { Button, IconButton, Slider } from '@openheygen/ui-theme';
+import { Button, IconButton } from '@openheygen/ui-theme';
 import { ArrowDown, ArrowUp, CircleUserRound, Eye, EyeOff, GripVertical, Image, Shapes, Trash2, Type, Wallpaper } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { useAssetUrl } from '../../services.tsx';
 import { useEditor } from '../context.tsx';
+import { LayerTiming } from '../layer-timing.tsx';
 import { AVATAR } from '../state.ts';
 
 const ICONS = { text: Type, shape: Shapes, image: Image } as const;
-const GAP = 0.02;
 export default function LayersPanel() {
   const { state, snap, scene, sceneIndex, element, avatars, openTool } = useEditor(); const { elements, background: bg } = scene; const list = useRef<HTMLOListElement>(null);
   const [drop, setDrop] = useState<{ id: string; at: number } | null>(null);
@@ -36,9 +36,7 @@ export default function LayersPanel() {
     <p className="small muted">{elements.length ? 'The top row is in front. The avatar and background are always behind the others.' : `Scene ${sceneIndex + 1} has no text, shapes or pictures yet. Add some from Elements or Media.`}</p></>;
 }
 function Layer({ element: e, index, open, mark, onGrab }: { element: SceneElement; index: number; open: boolean; mark: string; onGrab: (event: PointerEvent<HTMLElement>) => void }) {
-  const { state, scene, timeline, sceneIndex } = useEditor(); const Icon = ICONS[e.type]; const picture = useAssetUrl(e.type === 'image' ? e.assetId : null); const count = scene.elements.length;
-  const seconds = (timeline.sceneStarts[sceneIndex + 1] ?? timeline.duration) - (timeline.sceneStarts[sceneIndex] ?? 0);
-  const at = (v: number) => `${(v * seconds).toFixed(1)} s`;
+  const { state, scene } = useEditor(); const Icon = ICONS[e.type]; const picture = useAssetUrl(e.type === 'image' ? e.assetId : null); const count = scene.elements.length;
   const set = (patch: Partial<SceneElement>, key: string) => state.updateElement(scene.id, e.id, patch, { key: `${key}:${e.id}` });
   const select = () => state.select(scene.id, e.id); const grip = `ed-grip-${e.id}`;
   const shift = (by: 1 | -1) => { state.moveElement(scene.id, e.id, index + by); requestAnimationFrame(() => document.getElementById(grip)?.focus()); };
@@ -49,8 +47,7 @@ function Layer({ element: e, index, open, mark, onGrab }: { element: SceneElemen
       <button type="button" className="ed-mini" aria-label={e.hidden ? `Show ${e.name}` : `Hide ${e.name}`} title={e.hidden ? 'Show' : 'Hide'} onClick={() => state.updateElement(scene.id, e.id, { hidden: !e.hidden })}>{e.hidden ? <EyeOff size={15} /> : <Eye size={15} />}</button></div>
     {open ? <div className="ed-layer-more">
       <label className="field"><span>Name</span><input className="input" data-doc aria-label="Layer name" maxLength={60} value={e.name} onChange={(ev) => set({ name: ev.target.value }, 'name')} onBlur={() => { if (!e.name.trim()) set({ name: 'Layer' }, 'name'); }} /></label>
-      <Slider label="Appears at" min={0} max={1} step={0.01} value={e.from} format={at} onChange={(v) => set({ from: Math.max(0, Math.min(v, e.to - GAP)) }, 'from')} />
-      <Slider label="Disappears at" min={0} max={1} step={0.01} value={e.to} format={(v) => (v >= 1 ? 'End' : at(v))} onChange={(v) => set({ to: Math.min(1, Math.max(v, e.from + GAP)) }, 'to')} />
+      <LayerTiming layer={e} />
       <div className="ed-row"><IconButton outlined label={`Bring ${e.name} forward`} disabled={index === count - 1} onClick={() => shift(1)}><ArrowUp size={15} /></IconButton>
         <IconButton outlined label={`Send ${e.name} back`} disabled={index === 0} onClick={() => shift(-1)}><ArrowDown size={15} /></IconButton>
         <Button className="btn-danger ed-grow" onClick={() => state.removeElement(scene.id, e.id)}><Trash2 size={15} />Delete</Button></div></div> : null}

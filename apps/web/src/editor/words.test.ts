@@ -1,7 +1,7 @@
 import type { Scene } from '@openheygen/contracts';
-import { createScene } from '@openheygen/studio-core';
+import { createScene, layerTiming } from '@openheygen/studio-core';
 import { describe, expect, it } from 'vitest';
-import { insertPause, rangeTimes, timedWords, wordRange } from './words.ts';
+import { insertPause, rangeCue, timedWords, wordRange } from './words.ts';
 
 const scene = (script: string, words: Array<[string, number, number]> = []): Scene => ({ ...createScene(), script, take: words.length
   ? { inputHash: '', segments: [], durationSec: 10, createdAt: 1, talkingPhotoProviderId: null, words: words.map(([text, start, end]) => ({ text, start, end })) } : null });
@@ -17,9 +17,12 @@ describe('words of a scene', () => {
     expect(timedWords(scene('  '))).toEqual([]);
   });
   it('turns words into times and back', () => {
-    const words = timedWords(scene('One two three four five.'));
-    for (const range of [[0, 4], [1, 3], [2, 2], [0, 0], [4, 4]] as Array<[number, number]>) expect(wordRange(words, rangeTimes(words, range))).toEqual(range);
-    expect(rangeTimes(words, [0, 4])).toEqual({ from: 0, to: 1 }); const { from, to } = rangeTimes(words, [2, 2]); expect(to).toBeGreaterThan(from);
+    const sample = scene('One two three four five.');
+    const words = timedWords(sample);
+    const times = (range: [number, number]) => layerTiming(sample, { from: 0, to: 1, cue: rangeCue(words.length, range) });
+    for (const range of [[0, 4], [1, 3], [2, 2], [0, 0], [4, 4]] as Array<[number, number]>) expect(wordRange(words, times(range))).toEqual(range);
+    expect(times([0, 4])).toMatchObject({ from: 0, to: 1 });
+    const { from, to } = times([2, 2]); expect(to).toBeGreaterThan(from);
   });
 });
 describe('pauses', () => {

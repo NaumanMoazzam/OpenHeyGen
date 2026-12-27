@@ -1,12 +1,13 @@
 /** The floating bar above the canvas, for whatever is selected. */
 import type { AvatarLayout, SceneElement, TextElement } from '@openheygen/contracts';
+import { layerForScript } from '@openheygen/studio-core';
+import { MenuItem, Popover } from '@openheygen/ui-theme';
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Clock, Copy, CopyPlus, Ellipsis, EyeOff, Image, ImageUp, Palette, Repeat2, Route, Sparkles, Trash2, UserRoundX } from 'lucide-react';
 import { useState } from 'react';
 import { StubButton } from '../stubs/ui.tsx';
 import { useApp } from '../services.tsx';
 import { ColorField } from './controls.tsx';
 import { useEditor } from './context.tsx';
-import { MenuItem, Popover } from './menu.tsx';
 
 const ALIGN = { left: { next: 'center', name: 'left', icon: AlignLeft }, center: { next: 'right', name: 'centre', icon: AlignCenter }, right: { next: 'left', name: 'right', icon: AlignRight } } as const;
 export const LAYOUTS: Record<AvatarLayout['mode'], { name: string; start: Pick<AvatarLayout, 'x' | 'y' | 'scale'> }> = {
@@ -21,10 +22,18 @@ export function ElementToolbar({ element: e }: { element: SceneElement }) {
   const set = (patch: Partial<SceneElement>, key: string) => state.updateElement(scene.id, e.id, patch, { key: `${key}:${e.id}` });
   const asBackground = (assetId: string) => state.updateScene(scene.id, (s) => ({ ...s, background: { kind: 'image', assetId }, elements: s.elements.filter((x) => x.id !== e.id) }));
   const toAll = () => {
-    const missing = project.scenes.filter((s) => !s.elements.some((x) => sameLayer(x, e))).map((s) => s.id);
-    if (!missing.length) { toast('Every scene already has this layer.'); return; }
-    state.update((p) => ({ ...p, scenes: p.scenes.map((s) => (missing.includes(s.id) ? { ...s, elements: [...s.elements, { ...e, id: crypto.randomUUID() }] } : s)) }));
-    toast(`Added to ${missing.length === 1 ? '1 more scene' : `${missing.length} more scenes`}. Use undo to go back.`);
+    const additions = new Map<string, SceneElement>();
+    for (const target of project.scenes) {
+      if (target.id === scene.id) continue;
+      const layer = layerForScript(e, scene.script, target.script);
+      if (!target.elements.some((x) => sameLayer(x, layer))) additions.set(target.id, layer);
+    }
+    if (!additions.size) { toast('Every scene already has this layer.'); return; }
+    state.update((p) => ({ ...p, scenes: p.scenes.map((s) => {
+      const layer = additions.get(s.id);
+      return layer ? { ...s, elements: [...s.elements, { ...layer, id: crypto.randomUUID() }] } : s;
+    }) }));
+    toast(`Added to ${additions.size === 1 ? '1 more scene' : `${additions.size} more scenes`}. Use undo to go back.`);
   };
   const all = project.scenes.length > 1 ? <button type="button" className="ed-act" onClick={toAll}><CopyPlus size={14} />Apply to all</button> : null;
   return <div className="ed-toolbar" role="toolbar" aria-label={`${e.name} options`}>

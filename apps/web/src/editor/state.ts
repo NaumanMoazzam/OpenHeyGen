@@ -1,6 +1,6 @@
 /** The open project: edits, undo, selection and autosave. No React in here. */
 import type { Project, Scene, SceneElement, SceneNote, SceneTake } from '@openheygen/contracts';
-import type { StudioStore } from '@openheygen/studio-core';
+import { rebaseCues, type StudioStore } from '@openheygen/studio-core';
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 /** Set when storage no longer holds the version this tab last read or wrote. Saving stops until the user decides. */
@@ -83,15 +83,22 @@ export class EditorState {
     this.future = []; this.lastKey = key; this.lastAt = now;
     this.commit(next);
   }
-  updateScene(id: string, patch: Partial<Scene> | ((s: Scene) => Scene), options?: EditOptions): void {
-    this.update((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? (typeof patch === 'function' ? patch(s) : { ...s, ...patch }) : s)) }), options);
+  updateScene(id: string, patch: Partial<Scene> | ((s: Scene) => Scene), options?: EditOptions & { caret?: number }): void {
+    this.update((p) => {
+      const index = p.scenes.findIndex((s) => s.id === id);
+      const scene = p.scenes[index];
+      if (!scene) return p;
+      const next = typeof patch === 'function' ? patch(scene) : { ...scene, ...patch };
+      if (next === scene) return p;
+      return { ...p, scenes: p.scenes.with(index, rebaseCues(scene, next, options?.caret)) };
+    }, options);
   }
   updateElement(sceneId: string, id: string, patch: Partial<SceneElement>, options?: EditOptions): void {
     this.updateScene(sceneId, (s) => ({ ...s, elements: s.elements.map((e) => (e.id === id ? { ...e, ...patch } as SceneElement : e)) }), options);
   }
   addElements(sceneId: string, elements: SceneElement[]): void {
     this.updateScene(sceneId, (s) => ({ ...s, elements: [...s.elements, ...elements] }));
-    this.select(sceneId, elements.at(-1)?.id ?? null);
+    if (this.snap.sceneId === sceneId) this.select(sceneId, elements.at(-1)?.id ?? null);
   }
   removeElement(sceneId: string, id: string): void {
     this.updateScene(sceneId, (s) => ({ ...s, elements: s.elements.filter((e) => e.id !== id) }));
@@ -142,7 +149,12 @@ export class EditorState {
   // Saving
 
   flush(): Promise<void> { clearTimeout(this.timer); return this.enqueue(() => this.write(false)); }
-  /** Stop saving for good. Used when the project goes to the trash. */
+  /** Recheck the saved copy even if the browser skipped a focus event. */
+  saveNow(): Promise<void> {
+    clearTimeout(this.timer);
+    return this.enqueue(() => this.dirty ? this.write(false) : this.check());
+  }
+  /** Skip the final write when discarding edits or moving a project to the trash. */
   async abandon(): Promise<void> { this.closed = true; clearTimeout(this.timer); await this.queue; }
   async loadLatest(): Promise<boolean> {
     const project = await this.store.projects.get(this.snap.project.id);

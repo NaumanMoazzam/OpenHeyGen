@@ -85,6 +85,15 @@ describe('saving', () => {
     await state.flush(); expect(current().save).toBe('saved'); expect(rows.get('p')!.scenes[0]!.script).toBe('hi');
     expect(rows.get('p')!.updatedAt).toBeGreaterThan(1);
   });
+  it('checks for external edits on an explicit save with no pending edits', async () => {
+    const other = (await openProject(store, 'p'))!;
+    other.updateScene('a', { script: 'theirs' });
+    await other.flush();
+
+    await state.saveNow();
+    expect(current().conflict).toBe('newer');
+    expect(rows.get('p')!.scenes[0]!.script).toBe('theirs');
+  });
   it('does not overwrite a newer copy from another tab', async () => {
     const other = (await openProject(store, 'p'))!;
     other.updateScene('a', { script: 'theirs' }); await other.flush();
@@ -121,4 +130,20 @@ describe('geometry', () => {
     expect(resize(box, 'e', -9, 0)).toMatchObject({ x: 0.2, w: 0.02 });
   });
   it('keeps the shape when asked', () => { const b = resize(box, 'se', 0.4, 0, true); expect(b.w / b.h).toBeCloseTo(2); });
+});
+
+it('groups typing with its cue edits in history, then reloads both from storage', async () => {
+  state.updateScene('a', { script: 'One two' });
+  state.updateElement('a', 'a-t', { cue: { start: 1, end: null }, from: 0.5 });
+  const changed = () => current().project.scenes[0]!;
+  state.updateScene('a', { script: 'New One two' }, { key: 'script:a', caret: 4 });
+  state.updateScene('a', { script: 'New words One two' }, { key: 'script:a', caret: 10 });
+  expect(changed().elements[0]?.cue?.start).toBe(3);
+  state.undo();
+  expect(changed().script).toBe('One two'); expect(changed().elements[0]?.cue?.start).toBe(1);
+  state.redo();
+  expect(changed().script).toBe('New words One two'); expect(changed().elements[0]?.cue?.start).toBe(3);
+  await state.flush();
+  const reopened = await openProject(store, 'p');
+  expect(reopened!.getSnapshot().project.scenes[0]).toEqual(changed());
 });

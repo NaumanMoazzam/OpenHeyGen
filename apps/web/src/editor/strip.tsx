@@ -1,6 +1,6 @@
 /** The bottom card: playback and scenes in order. */
 import { createScene } from '@openheygen/studio-core';
-import { Slider } from '@openheygen/ui-theme';
+import { Popover, Slider } from '@openheygen/ui-theme';
 import { ChevronDown, Music2, Pause, Play, Plus, TriangleAlert, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { StubButton } from '../stubs/ui.tsx';
@@ -8,7 +8,6 @@ import { PROBLEM_LABEL, useEditor, usePlayer } from './context.tsx';
 import { percent } from './controls.tsx';
 import { Thumb } from './frames.tsx';
 import { stamp } from './geometry.ts';
-import { Popover } from './menu.tsx';
 import type { EditorState } from './state.ts';
 
 /** A new scene keeps the presenter and look of the one before it, but not its words or recording. */

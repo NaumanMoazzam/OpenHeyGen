@@ -1,6 +1,6 @@
 import type { Aspect } from '@openheygen/contracts';
 import { buildSrt } from '@openheygen/studio-core';
-import { Button, IconButton, Modal, Notice } from '@openheygen/ui-theme';
+import { Button, IconButton, MenuItem, Modal, Notice, Popover } from '@openheygen/ui-theme';
 import { Captions, Check, CircleHelp, CloudAlert, CloudCheck, CloudUpload, Copy, FileDown, Languages, Menu, MessageSquare, PanelLeft, Pencil, Redo2, Trash2, Undo2, UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
 import { download, fileName } from '../pages/common/format.ts';
@@ -14,7 +14,6 @@ import { StubButton, useStub } from '../stubs/ui.tsx';
 import { useEditor } from './context.tsx';
 import { KitDots } from './controls.tsx';
 import type { Generator } from './generator.tsx';
-import { MenuItem, Popover } from './menu.tsx';
 import { ShareDialog } from './share.tsx';
 import type { SaveStatus } from './state.ts';
 
@@ -60,15 +59,15 @@ export function TopBar({ generator, onGenerate }: { generator: Generator; onGene
       <MenuItem icon={<Languages size={15} />} onClick={then(() => leave(`translate?project=${encodeURIComponent(project.id)}`))}>Make a translated copy</MenuItem>
       <MenuItem icon={<Captions size={15} />} onClick={then(captions)}>Export captions (SRT)</MenuItem>
       <MenuItem icon={<FileDown size={15} />} onClick={then(() => setSharing(true))}>Share project file</MenuItem>
-      <MenuItem icon={<UserRoundPlus size={15} />} stub="invite-people" onClick={then(() => stub('invite-people'))}>Invite people</MenuItem>
-      <MenuItem icon={<MessageSquare size={15} />} stub="studio-comments" onClick={then(() => stub('studio-comments'))}>Comments</MenuItem>
+      <MenuItem icon={<UserRoundPlus size={15} />} data-stub="invite-people" onClick={then(() => stub('invite-people'))}>Invite people</MenuItem>
+      <MenuItem icon={<MessageSquare size={15} />} data-stub="studio-comments" onClick={then(() => stub('studio-comments'))}>Comments</MenuItem>
       <MenuItem icon={<Trash2 size={15} />} danger onClick={then(() => setDeleting(true))}>Move to trash</MenuItem>
     </>; }}</Popover>
     <Title />
     <div className="ed-shapes" role="group" aria-label="Video shape">{SHAPES.map(({ value, name, icon: Icon }) => <button key={value} type="button" aria-label={`${name} ${value}`} title={`${name} ${value}`} aria-pressed={value === project.aspect} onClick={() => state.update((p) => (p.aspect === value ? p : { ...p, aspect: value }))}><Icon size={17} aria-hidden="true" /></button>)}</div>
     <IconButton className="ed-round" label="Undo" disabled={!snap.canUndo} onClick={() => state.undo()}><Undo2 size={16} /></IconButton>
     <IconButton className="ed-round" label="Redo" disabled={!snap.canRedo} onClick={() => state.redo()}><Redo2 size={16} /></IconButton>
-    <IconButton className={`ed-save ${bad ? 'bad' : ''}`} label={bad ? 'Not saved. Save now' : 'Saved in this browser. Save now'} aria-busy={text === 'Saving'} onClick={() => void state.flush()}><SaveIcon size={16} /></IconButton><span className="sr-only" role="status">{text}</span>
+    <IconButton className={`ed-save ${bad ? 'bad' : ''}`} label={text === 'Saved' ? 'Saved in this browser. Save now' : text + '. Save now'} aria-busy={text === 'Saving'} onClick={() => void state.saveNow()}><SaveIcon size={16} /></IconButton><span className="sr-only" role="status">{text}</span>
     {snap.save === 'failed' && !snap.conflict ? <Button className="ed-again" onClick={() => void state.flush()}>Save again</Button> : null}
     {kit ? <button type="button" className="ed-brand" aria-label={`Brand system: ${kit.name}`} title={kit.name} onClick={() => openTool('brand')}><KitDots kit={kit} /><span>Brand system</span></button> : null}
     <div className="ed-top-end">
@@ -85,7 +84,7 @@ export function TopBar({ generator, onGenerate }: { generator: Generator; onGene
     </Modal>
     <Modal title="Leave without saving?" open={unsaved !== null} onClose={() => setUnsaved(null)}>
       <Notice tone="warn">Your latest changes are not saved in this browser. If you leave now, they are lost.</Notice>
-      <div className="ed-row ed-end"><Button className="btn-danger" onClick={() => go(unsaved ?? 'projects')}>Leave and lose them</Button><Button variant="primary" onClick={() => setUnsaved(null)}>Stay here</Button></div>
+      <div className="ed-row ed-end"><Button className="btn-danger" onClick={() => void state.abandon().then(() => go(unsaved ?? 'projects'))}>Leave and lose them</Button><Button variant="primary" onClick={() => setUnsaved(null)}>Stay here</Button></div>
     </Modal>
     <Modal title="Leave while work is running?" open={leaving !== null} onClose={() => setLeaving(null)}>
       <Notice tone="warn">Leaving stops the current scene or export. Finished scenes are kept. A scene that was already sent may still be charged by your AI source.</Notice>

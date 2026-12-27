@@ -1,11 +1,10 @@
 /** Notes for the people making the video. They stay in the project and are never drawn, spoken or sent to an AI source. */
 import { NOTE_LIMIT, type SceneNote } from '@openheygen/contracts';
-import { Button } from '@openheygen/ui-theme';
+import { Button, Popover } from '@openheygen/ui-theme';
 import { StickyNote, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../services.tsx';
 import { useEditor } from './context.tsx';
-import { Popover } from './menu.tsx';
 
 export function NotesButton() {
   const { project } = useEditor(); const open = project.notes?.filter((n) => !n.done).length ?? 0;

@@ -2,13 +2,14 @@ import { FRAME_SIZE, type SceneElement, type ShapeElement, type TextElement } fr
 import { Circle, Minus, Square, type LucideIcon } from 'lucide-react';
 import { useCollection } from '../../services.tsx';
 import { Section } from '../controls.tsx';
+import { LayerTiming } from '../layer-timing.tsx';
 import { pictureBox, useEditor } from '../context.tsx';
 
 type Preset = Omit<TextElement, 'id' | 'type' | 'from' | 'to' | 'color'>;
 const base = { from: 0, to: 1 } as const; const id = () => crypto.randomUUID();
 
 export default function ElementsPanel() {
-  const { state, scene, project, brandColors } = useEditor(); const kit = useCollection('brandKits')?.find((k) => k.id === project.brandKitId); const logo = useCollection('assets')?.find((a) => a.id === kit?.logoAssetId);
+  const { state, scene, project, brandColors, element } = useEditor(); const kit = useCollection('brandKits')?.find((k) => k.id === project.brandKitId); const logo = useCollection('assets')?.find((a) => a.id === kit?.logoAssetId);
   const { width, height } = FRAME_SIZE[project.aspect]; const unit = Math.min(width, height) / 720; const px = (v: number) => Math.round(v * unit);
   const accent = brandColors[0] ?? '#00c4ff';
   const add = (...elements: SceneElement[]) => state.addElements(scene.id, elements);
@@ -34,6 +35,7 @@ export default function ElementsPanel() {
     ['Rectangle', Square, () => shape('rect', 'Rectangle', w(320), h(180))], ['Circle', Circle, () => shape('circle', 'Circle', w(200), h(200))], ['Line', Minus, () => shape('line', 'Line', w(360), h(6))],
   ];
   return <>
+    {element && <LayerTiming layer={element} />}
     <Section title="Text"><div className="ed-grid3 ed-texts">{presets.map((p) => <button key={p.label} type="button" className={p.className} onClick={() => add(p.make())}>{p.label}</button>)}</div><p className="small muted">Double-click text on the canvas to edit it.</p></Section>
     <Section title="Shapes"><div className="ed-grid3">{shapes.map(([label, Icon, make]) => <button key={label} type="button" className="ed-shape" aria-label={label} title={label} onClick={() => add(make())}><Icon size={44} strokeWidth={1.2} aria-hidden="true" /></button>)}</div></Section>
     <Section title="Name cards"><div className="ed-grid2">{cards.map(([label, back, stripe, ink]) => <button key={label} type="button" className="ed-shape ed-card-tile" aria-label={label} title={label} onClick={() => nameCard(back, stripe, ink)}><span style={{ background: back, color: ink, borderLeft: stripe ? `3px solid ${stripe}` : undefined }}><b>Full name</b>Role</span></button>)}</div></Section>

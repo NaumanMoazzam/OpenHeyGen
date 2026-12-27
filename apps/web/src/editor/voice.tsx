@@ -1,7 +1,7 @@
 /** Hearing and choosing voices. */
 import type { Scene, Voice, VoiceChoice } from '@openheygen/contracts';
 import type { BoundProvider } from '@openheygen/studio-core';
-import { Button, IconButton, Notice, Slider } from '@openheygen/ui-theme';
+import { Button, IconButton, Notice, Popover, Slider } from '@openheygen/ui-theme';
 import { AudioLines, Check, Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SetupNotice, useVoices, voiceChoice } from '../pages/common/sources.tsx';
@@ -11,7 +11,6 @@ import { useApp } from '../services.tsx';
 import { useEditor } from './context.tsx';
 import { percent } from './controls.tsx';
 import { describeEstimate } from './generate.ts';
-import { Popover } from './menu.tsx';
 import { playSound, stopSound, usePlaying } from './sound.ts';
 
 const SAMPLE = 'Hello. This is how I sound when I read your script.';

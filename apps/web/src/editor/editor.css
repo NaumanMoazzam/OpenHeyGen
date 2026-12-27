@@ -23,11 +23,7 @@
 .ed-conflict { padding: 8px 8px 0; } .ed-conflict .notice > div { flex: 1; min-width: 0; } .ed-conflict .ed-grow { flex-basis: 260px; }
 .ed-views { display: none; }
 
-/* Popovers sit in the top layer, so position comes from the script */
-.ed-pop { position: fixed; inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; font: 400 14px/1.45 var(--font); }
-.ed-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: var(--r-s); background: none; text-align: left; } .ed-item span { min-width: 0; overflow-wrap: anywhere; }
-.ed-item:hover:not(:disabled) { background: var(--surface-3); } .ed-item:disabled { opacity: .4; } .ed-item.danger { color: var(--danger); } .ed-item[aria-checked='true'] { background: var(--accent-soft); font-weight: 600; }
-.ed-pop :focus-visible { outline-offset: -2px; } .ed-kit { display: flex; } .ed-kit i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--line-strong); margin-right: -3px; }
+.ed-kit { display: flex; } .ed-kit i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--line-strong); margin-right: -3px; }
 .input.ed-note-input { min-height: 58px; } .ed-notes { max-height: 34dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-s); } .ed-notes li { display: flex; align-items: flex-start; gap: 8px; padding: 8px; } .ed-notes li + li { border-top: 1px solid var(--line); } .ed-notes input { flex: none; width: 18px; height: 18px; margin: 3px; accent-color: var(--accent); } .ed-notes p { white-space: pre-wrap; } .ed-notes .done p { color: var(--ink-3); text-decoration: line-through; }
 
 /* Columns. Script, canvas and rail, with the scenes under the canvas. An open panel takes its width from the canvas and the scenes. */
@@ -143,3 +139,26 @@
   .ed-top::after { content: ''; order: 1; flex-basis: 100%; height: 0; margin-top: -6px; } .ed-rail { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (max-width: 379px) { .ed-top { gap: 6px 3px; } .ed-shapes { gap: 0; padding-inline: 2px; } .ed-shapes button { width: 24px; } .ed-brand { padding: 0 6px; } .ed-rail { padding-inline: 2px; } .ed-rail-btn { font-size: 9px; } }
+
+/* Word controls for the selected layer. */
+.ed-timing { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ed-timing h3 { display: flex; align-items: center; gap: 6px; }
+.ed-timing > .segmented button { flex: 1; min-height: 32px; }
+.ed-timing .slider { margin: 0; height: 22px; cursor: pointer; }
+.ed-timing output, .ed-cue-field time { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.ed-cue-field { display: grid; align-items: center; gap: 8px; grid-template-columns: 64px minmax(0, 1fr); font-size: 13px; }
+.ed-word-field {
+  display: flex; align-items: center; padding: 8px 10px; gap: 6px; min-height: 38px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-s); background: var(--surface); text-align: start;
+}
+.ed-word-field:hover, .ed-word-field[aria-expanded=true] { border-color: var(--accent); }
+.ed-word-field b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 560; margin-right: auto; }
+.ed-word-field svg { flex: none; }
+.ed-word-picker { padding: 4px; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.ed-word-picker .ed-boundary, .ed-words button { border: none; background: transparent; padding: 6px 8px; min-height: 34px; border-radius: 7px; overflow-wrap: anywhere; }
+.ed-boundary { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.ed-words { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; max-height: min(228px, 34dvh); overflow-y: auto; scrollbar-width: thin; }
+.ed-words button { max-width: 100%; }
+.ed-words small { display: block; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.ed-word-picker [aria-pressed=true] { background: var(--accent-soft); font-weight: 650; }
+.ed-word-picker button:hover { background: var(--surface-3); }

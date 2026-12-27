@@ -1,22 +1,22 @@
 /** Script text as words with times, so an element can start and stop on a word. Pure, no React. */
-import type { Scene } from '@openheygen/contracts';
-import { sceneDuration, sceneWords } from '@openheygen/studio-core';
+import type { LayerCue, Scene } from '@openheygen/contracts';
+import { scriptTrack } from '@openheygen/studio-core';
 
 /** start and end are fractions of the scene, like an element's from and to. */
 export interface TimedWord { text: string; /** Spaces and line breaks before it. */ gap: string; /** Where it starts in the script. */ at: number; start: number; end: number }
 export type WordRange = [first: number, last: number];
 
-function locate(scene: Scene): TimedWord[] | null {
-  const { script } = scene; const seconds = sceneDuration(scene); const out: TimedWord[] = []; let from = 0;
-  for (const w of sceneWords(scene)) {
-    const at = script.indexOf(w.text, from); const gap = script.slice(from, at);
-    if (at < 0 || gap.trim()) return null;
-    out.push({ text: w.text, gap, at, start: w.start / seconds, end: Math.min(1, w.end / seconds) }); from = at + w.text.length;
-  }
-  return script.slice(from).trim() ? null : out;
+/** Keep the script handles on the same clock and text as the layer picker and export. */
+export function timedWords(scene: Scene): TimedWord[] {
+  const { duration, words } = scriptTrack(scene);
+  let from = 0;
+  return words.map((w) => {
+    const at = scene.script.indexOf(w.text, from);
+    const gap = scene.script.slice(from, at);
+    from = at + w.text.length;
+    return { text: w.text, gap, at, start: w.start / duration, end: w.end / duration };
+  });
 }
-/** Real times from the take when its words match the script. Otherwise times come from how long each word takes to say. */
-export function timedWords(scene: Scene): TimedWord[] { return locate(scene) ?? locate({ ...scene, take: null }) ?? []; }
 
 const SAME = 1e-6;
 /** The words on screen first and last while an element shows. */
@@ -24,10 +24,9 @@ export function wordRange(words: readonly TimedWord[], { from, to }: { from: num
   const first = Math.max(0, words.findLastIndex((w) => w.start <= from + SAME)); const end = to >= 1 ? -1 : words.findIndex((w) => w.end >= to - SAME);
   return [first, Math.max(first, end < 0 ? words.length - 1 : end)];
 }
-/** The first word means the start of the scene and the last word its end, so nothing blinks out early. */
-export function rangeTimes(words: readonly TimedWord[], [first, last]: WordRange): { from: number; to: number } {
-  const from = first <= 0 ? 0 : Math.min(0.999, words[first]!.start);
-  return { from, to: last >= words.length - 1 ? 1 : Math.max(from + 0.001, words[last]!.end) };
+/** Snapping a handle to the outermost word includes the silence at that edge. */
+export function rangeCue(count: number, [first, last]: WordRange): LayerCue {
+  return { start: first === 0 ? null : first, end: last === count - 1 ? null : last };
 }
 
 export const PAUSE = '…';

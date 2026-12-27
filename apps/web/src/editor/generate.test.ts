@@ -20,6 +20,37 @@ describe('planScenes', () => {
     expect(plans.map((p) => p.state)).toEqual(['ready', 'needed', 'blocked']);
     expect(plans[1]!.estimate!.usd).toBeCloseTo(0.02); expect(plans[2]!.problems.map((p) => p.code)).toEqual(['no-script']);
   });
+  it('keeps the existing take when a word cue moves and generates only changed speech', async () => {
+    const first = scene('Walk to the river.');
+    const second = scene('Cross the red bridge.');
+    const request = input([first, second]);
+    const render = async () => {
+      const jobs = (await planScenes(request)).filter((p) => p.state === 'needed');
+      const calls: number[] = [];
+      await runScenes(jobs, {
+        signal: new AbortController().signal, face,
+        generate: async ({ scene, index }) => {
+          calls.push(index);
+          return take(await sceneInputHash(scene, '720p', 'f'));
+        },
+        onTake: ({ scene }, result) => { scene.take = result; },
+        onRow: (_, row) => { if (row.kind === 'failed') throw new Error(row.message); },
+      });
+      return calls;
+    };
+    expect(await render()).toEqual([0, 1]);
+    const original = first.take;
+    first.elements = [{
+      id: 'pin', name: 'Pin', type: 'shape', shape: 'circle', color: '#000000',
+      x: 0, y: 0, w: 0.2, h: 0.2, from: 0.3, to: 1, cue: { start: 1, end: 2 },
+    }];
+    expect(await render()).toEqual([]);
+    first.elements[0]!.cue = { start: 2, end: null };
+    second.script = 'Cross the blue bridge.';
+    expect(await render()).toEqual([1]);
+    expect(first.take).toBe(original);
+    expect(await render()).toEqual([]);
+  });
   it('prices making a finished scene again only when an AI source did the work', async () => {
     const done = scene('Done.'); done.take = take(await sceneInputHash(done, '720p', 'f'));
     const recorded = { ...done, audioAssetId: 'r' }; recorded.take = take(await sceneInputHash(recorded, '720p', 'f'));
