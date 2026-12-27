@@ -52,6 +52,7 @@ export function TopBar({ generator, onGenerate }: { generator: Generator; onGene
     try { await state.flush(); await patchProjects(store, [project.id], { trashedAt: Date.now() }); await state.abandon(); toast(`Moved "${project.title}" to the trash`); go('projects'); } catch (e) { toast(messageOf(e)); }
   };
   return <header className="ed-top">
+    <h1 className="sr-only" id="ed-project-title">{project.title || 'Untitled video'}</h1>
     <button type="button" className="ed-back" aria-label="Back to projects" title="Back to projects" onClick={() => leave('projects')}><i><Mark size={17} /></i><span>Projects</span><PanelLeft size={15} aria-hidden="true" /></button>
     <Popover menu label="Project menu" className="icon-btn ed-menu" width={250} trigger={<Menu size={18} />}>{(close) => { const then = (job: () => void) => () => { close(); job(); }; return <>
       <MenuItem icon={<Pencil size={15} />} onClick={then(rename)}>Rename</MenuItem>

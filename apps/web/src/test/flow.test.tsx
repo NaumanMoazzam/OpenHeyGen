@@ -126,7 +126,7 @@ test('a key entered in AI sources lasts for the tab, then makes a long script in
 
 test('a template becomes a project, and the studio shortcut translates that project', async () => {
   localStorage.setItem('ov.settings', JSON.stringify({ sources: { translate: 'cloud' } })); sessionStorage.setItem('ov.keys.cloud', '{"apiKey":"k"}');
-  await open('templates'); await press('Open the template Quick update'); await press('Use template');
+  await open('templates'); await press(/^Open the template Quick update, /); await press('Use template');
   await one('textarea.ed-text'); const original = await project(); expect(original.scenes).toHaveLength(3);
   await press('Project menu'); await press('Make a translated copy');
   await named('[aria-label="Chosen project"] h2', 'Quick update'); expect(location.hash).toBe(`#/translate?project=${original.id}`);

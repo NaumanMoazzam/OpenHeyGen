@@ -113,6 +113,9 @@ export function Stage() {
   };
   const selected = items.find((i) => i.id === ed.snap.elementId);
 
+  const dimensions = selected?.element && editing !== selected.id
+    ? Math.round(selected.box.w * frame.width) + ' x ' + Math.round(selected.box.h * frame.height)
+    : null;
   return <div className="ed-stage" onPointerDown={() => state.select(scene.id)}>
     <div className="ed-toolbar-row" onPointerDown={(e) => e.stopPropagation()}>{playing ? null : ed.element ? <ElementToolbar key={ed.element.id} element={ed.element} /> : selected && !selected.element ? <AvatarToolbar /> : null}</div>
     <div ref={area} className="ed-area" onScroll={(e) => { const el = e.currentTarget; centre.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }; }}>
@@ -120,13 +123,13 @@ export function Stage() {
         <canvas ref={canvas} width={frame.width} height={frame.height} role="img" aria-label={`Scene ${sceneIndex + 1}`} />
         {playing ? null : <div className="ed-overlay">
           {items.map((item) => <div key={item.id} role="button" tabIndex={0} aria-pressed={item === selected} aria-describedby="ed-canvas-help"
-            aria-label={item.element?.type === 'text' ? `Text: ${item.element.text || 'empty'}` : item.name} className={`ed-box ${item === selected ? 'on' : ''}`}
+            aria-label={(item.element?.type === 'text' ? `Text: ${item.element.text || 'empty'}` : item.name) + (item === selected && dimensions ? ', ' + dimensions : '')} className={`ed-box ${item === selected ? 'on' : ''}`}
             style={{ left: `${item.box.x * 100}%`, top: `${item.box.y * 100}%`, width: `${item.box.w * 100}%`, height: `${item.box.h * 100}%` }}
             onPointerDown={(e) => drag(e, item)} onFocus={(e) => { if (e.target === e.currentTarget) state.select(scene.id, item.id); }} onKeyDown={(e) => keys(e, item)}
             onDoubleClick={() => { if (item.element?.type === 'text') setEditing(item.id); else if (!item.element) ed.openTool('avatar'); }}>
             {editing === item.id && item.element?.type === 'text' ? <InlineText element={item.element} scale={size.width / frame.width} onDone={() => setEditing(null)} />
               : item === selected ? handlesFor(item, size.height).map((h) => <i key={h} className={`ed-handle ${h}`} onPointerDown={(e) => drag(e, item, h)} />) : null}
-            {item === selected && item.element && editing !== item.id ? <span className="ed-size" aria-hidden="true">{Math.round(item.box.w * frame.width)} x {Math.round(item.box.h * frame.height)}</span> : null}
+            {item === selected && dimensions ? <span className="ed-size" aria-hidden="true">{dimensions}</span> : null}
           </div>)}
           {guides.x ? <i className="ed-guide x" /> : null}{guides.y ? <i className="ed-guide y" /> : null}
         </div>}

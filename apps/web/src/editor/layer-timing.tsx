@@ -72,6 +72,7 @@ function WordField({ track, edge, cue, update }: {
   const word = typeof selected === 'number' ? track.words[selected] : undefined;
   const text = word ? word.text : selected === null ? (start ? 'Scene start' : 'Scene end') : 'Pick a new word';
   const time = word ? word[edge] : start ? 0 : track.duration;
+  const timestamp = selected === 'missing' ? '' : preciseTime(time);
   const pick = (word: WordAnchor) => {
     const next = { ...cue, [edge]: word };
     if (typeof next.start === 'number' && typeof next.end === 'number' && next.start > next.end) {
@@ -82,8 +83,8 @@ function WordField({ track, edge, cue, update }: {
   };
   return <div className="ed-cue-field">
     <span>{label}</span>
-    <Popover label={label + ': ' + text} className="ed-word-field" width={340}
-      trigger={<><b dir="auto">{text}</b>{selected !== 'missing' && <time>{preciseTime(time)}</time>}<ChevronDown size={14} /></>}>
+    <Popover label={label + ': ' + text + (timestamp ? ' ' + timestamp : '')} className="ed-word-field" width={340}
+      trigger={<><b dir="auto">{text}</b> {timestamp && <time>{timestamp}</time>}<ChevronDown size={14} /></>}>
       {(close) => <WordList track={track} edge={edge} cue={cue} choose={(word) => { pick(word); close(); }} />}
     </Popover>
   </div>;

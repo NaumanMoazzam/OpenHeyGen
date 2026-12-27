@@ -50,10 +50,23 @@ export function Strip() {
     <div className="ed-transport"><PlayButton /><Time /><StubButton stub="studio-preview-speed" className="ed-chip ed-speed" aria-label="Preview speed, 1x">1x<ChevronDown size={12} aria-hidden="true" /></StubButton><Volume />
       <button type="button" className="ed-fold" aria-label={open ? 'Hide the scenes' : 'Show the scenes'} title={open ? 'Hide the scenes' : 'Show the scenes'} aria-expanded={open} onClick={() => setOpen(!open)}><ChevronDown size={16} /></button></div>
     {open ? <div className="ed-scenes"><div ref={lane} className="ed-lane">
-      <ol>{project.scenes.map((s, i) => { const found = problems.get(s.id)?.[0]; const seconds = lengthOf(i); const estimated = !live.scenes[i]?.take; const length = `${seconds.toFixed(1)}s`; return <li key={s.id}>
-        <button type="button" className={`ed-tile ${SHAPE[project.aspect]}`} aria-current={s.id === scene.id} aria-label={`Scene ${i + 1}, ${estimated ? 'about ' : ''}${seconds.toFixed(1)} seconds${found ? `. ${found.message}` : ''}`} title={found?.message ?? (estimated ? 'The length is an estimate until this scene is generated.' : undefined)} onClick={() => state.select(s.id)}>
-          <Thumb project={live} index={i} images={images} width={268} /><span className="ed-num">{i + 1}</span>{found ? <span className="ed-warn"><TriangleAlert size={10} /><span>{PROBLEM_LABEL[found.code]}</span></span> : <span className="ed-len">{estimated ? `~${length}` : length}</span>}</button>
-        {s.id === scene.id ? <Playhead length={seconds} /> : null}</li>; })}</ol>
+      <ol>{project.scenes.map((s, i) => {
+        const found = problems.get(s.id)?.[0];
+        const seconds = lengthOf(i);
+        const estimated = !live.scenes[i]?.take;
+        const badge = found ? PROBLEM_LABEL[found.code] : (estimated ? '~' : '') + seconds.toFixed(1) + 's';
+        const description = found?.message ?? (estimated ? 'The length is an estimate until this scene is generated.' : undefined);
+        return <li key={s.id}>
+          <button type="button" className={`ed-tile ${SHAPE[project.aspect]}`} aria-current={s.id === scene.id}
+            aria-label={`Scene ${i + 1}, ${badge}`} aria-description={found ? `${seconds.toFixed(1)} seconds. ${found.message}` : description} title={description} onClick={() => state.select(s.id)}>
+            <Thumb project={live} index={i} images={images} width={268} />
+            <span className="ed-num">{i + 1}</span> {found
+              ? <span className="ed-warn"><TriangleAlert size={10} aria-hidden="true" /><span>{badge}</span></span>
+              : <span className="ed-len">{badge}</span>}
+          </button>
+          {s.id === scene.id ? <Playhead length={seconds} /> : null}
+        </li>;
+      })}</ol>
       {project.music ? <button type="button" className="ed-music" aria-label={`Music: ${project.music.name}`} title={project.music.name} onClick={() => openTool('music')}><span><Music2 size={12} aria-hidden="true" /><span>{project.music.name}</span></span></button> : null}
     </div><button type="button" className="ed-add" aria-label="Add a scene" title="Add a scene" onClick={() => addSceneAfter(state, project.scenes.at(-1)!.id)}><Plus size={20} strokeWidth={1.8} /></button></div> : null}
   </section>;

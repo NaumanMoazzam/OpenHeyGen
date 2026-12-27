@@ -13,7 +13,7 @@ function Option({ on, onClick, children }: { on: boolean; onClick: () => void; c
   return <button type="button" aria-pressed={on} onClick={onClick}><span>{children}</span>{on ? <Check size={16} aria-hidden="true" /> : null}</button>;
 }
 function Part({ icon: Icon, name, value, picture, children }: { icon: LucideIcon; name: string; value: string; picture?: string | null; children: (close: () => void) => ReactNode }) {
-  return <Popover label={`${name}: ${value}`} className="ag-part" width={260} trigger={<><i>{picture ? <img src={picture} alt="" /> : <Icon size={18} aria-hidden="true" />}</i><span><b>{value}</b><small>{name}</small></span></>}>{(close) => <div className="ag-list">{children(close)}</div>}</Popover>;
+  return <Popover label={`${name}: ${value}`} className="ag-part" width={260} trigger={<><i>{picture ? <img src={picture} alt="" /> : <Icon size={18} aria-hidden="true" />}</i><span><small>{name}</small> <b>{value}</b></span></>}>{(close) => <div className="ag-list">{children(close)}</div>}</Popover>;
 }
 export function AvatarPart({ avatars, value, onChange }: { avatars: Avatar[]; value: Avatar | undefined; onChange: (id: string | null) => void }) {
   const face = useAssetUrl(value?.photoAssetId);

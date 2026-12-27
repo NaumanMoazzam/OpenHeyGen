@@ -126,11 +126,11 @@ function Workspace({ state }: { state: EditorState }) {
     {snap.conflict ? <ConflictBar /> : null}
     <nav className="ed-views" aria-label="Studio sections">{([['script', 'Script'], ['canvas', 'Canvas'], ['tools', 'Tools']] as const).map(([v, label]) =>
       <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); if (v === 'tools' && !tool) setPanel({ tool: 'avatar', page: null }); }}>{label}</button>)}</nav>
-    <div className={`ed-body ${tool ? 'with-panel' : ''}`}>
+    <main aria-labelledby="ed-project-title" className={`ed-body ${tool ? 'with-panel' : ''}`}>
       <ScriptPanel addNarration={start === 'audio'} />
-      <main className="ed-centre"><Stage /><Strip /></main>
+      <div className="ed-centre"><Stage /><Strip /></div>
       <Tools head={head} />
-    </div>
+    </main>
     <GenerateModal open={generating} onClose={() => setGenerating(false)} generator={generator} />
   </div></EditorContext>;
 }

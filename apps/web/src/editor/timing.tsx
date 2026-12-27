@@ -7,7 +7,26 @@ import { clamp } from './geometry.ts';
 import { rangeCue, timedWords, wordRange, type TimedWord, type WordRange } from './words.ts';
 
 type Side = 'from' | 'to';
-interface Spot { left: number; top: number }
+interface Spot { left: number; top: number; '--tip': string }
+const HANDLE = 24;
+const ARROW = 13;
+
+/** Separate the hit areas on short words without covering the scene menu. */
+function handleSpots(first: HTMLElement, last: HTMLElement, width: number, rtl: boolean) {
+  const a = { x: first.offsetLeft + (rtl ? first.offsetWidth : 0), top: first.offsetTop };
+  const b = { x: last.offsetLeft + (rtl ? 0 : last.offsetWidth), top: last.offsetTop };
+  const [left, right] = rtl ? [b, a] : [a, b];
+  const fit = (x: number) => clamp(x - HANDLE / 2, 0, width - HANDLE);
+  let startX = fit(left.x);
+  let endX = fit(right.x);
+  if (left.top === right.top && endX - startX < HANDLE) {
+    startX = clamp((startX + endX) / 2 - HANDLE / 2, 0, width - HANDLE * 2);
+    endX = startX + HANDLE;
+  }
+  const start = { top: left.top, left: startX, '--tip': clamp(left.x - startX - 3, 0, HANDLE - ARROW) + 'px' };
+  const end = { top: right.top, left: endX, '--tip': clamp(right.x - endX + 3 - ARROW, 0, HANDLE - ARROW) + 'px' };
+  return { rtl, from: rtl ? end : start, to: rtl ? start : end };
+}
 
 /** onEdit gets a place in the script, for going back to typing there. */
 export function TimedScript({ scene, element, words, label, onEdit }: { scene: Scene; element: SceneElement; words: TimedWord[]; label: string; onEdit: (at: number) => void }) {
@@ -24,8 +43,7 @@ export function TimedScript({ scene, element, words, label, onEdit }: { scene: S
     const el = box.current; if (!el) return;
     const place = () => {
       const [a, b] = [first, last].map((i) => el.querySelector<HTMLElement>(`[data-word="${i}"]`)); if (!a || !b) return;
-      const rtl = getComputedStyle(el).direction === 'rtl'; const start = { left: a.offsetLeft, top: a.offsetTop }; const end = { left: b.offsetLeft + b.offsetWidth, top: b.offsetTop };
-      setSpots({ rtl, from: rtl ? { ...start, left: a.offsetLeft + a.offsetWidth } : start, to: rtl ? { ...end, left: b.offsetLeft } : end });
+      setSpots(handleSpots(a, b, el.clientWidth, getComputedStyle(el).direction === 'rtl'));
     };
     place(); const watch = new ResizeObserver(place); watch.observe(el); return () => watch.disconnect();
   }, [words, first, last]);

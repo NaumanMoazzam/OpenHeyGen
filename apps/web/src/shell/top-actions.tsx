@@ -23,5 +23,5 @@ export function SourcesPill({ current }: { current: boolean }) {
 }
 /** Top right on every page, and stays there while it scrolls. The room it takes is in --sh-actions, so titles can stay clear of it. */
 export function TopActions({ current }: { current: boolean }) {
-  return <div className="sh-actions"><AskPill /><SourcesPill current={current} /></div>;
+  return <nav className="sh-actions" aria-label="Workspace tools"><AskPill /><SourcesPill current={current} /></nav>;
 }

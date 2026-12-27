@@ -41,7 +41,14 @@ export default function Templates() {
 }
 function Card({ template: t, onOpen }: { template: Template; onOpen: () => void }) {
   const project = useMemo(() => projectFromTemplate(t), [t]);
-  return <li><button type="button" className="tp-tile" style={{ background: t.scenes[0]?.background }} aria-label={`Open the template ${t.name}`} onClick={onOpen}><SceneThumb project={project} placeholder /><span><b>{t.name}</b>{shapeName(t.aspect)}, {plural(t.scenes.length, 'scene')}</span></button></li>;
+  const detail = shapeName(t.aspect) + ', ' + plural(t.scenes.length, 'scene');
+  return <li>
+    <button type="button" className="tp-tile" style={{ background: t.scenes[0]?.background }}
+      aria-label={`Open the template ${t.name}, ${detail}`} onClick={onOpen}>
+      <SceneThumb project={project} placeholder />
+      <span><b>{t.name}</b> {detail}</span>
+    </button>
+  </li>;
 }
 function Details({ template }: { template: Template }) {
   const { store } = useApp(); const [avatarId, setAvatarId] = useState(''); const task = useTask();

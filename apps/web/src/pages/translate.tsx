@@ -89,9 +89,9 @@ function Translator({ projectId, targets, onChoose }: { projectId: string; targe
   return <AppPage title="Translate a video" name="Translate" className="tr">
     <nav className="tr-pills" aria-label="Translation"><a href="#/translate" aria-current="page">Translate</a><a href="#/glossary">Glossary and rules</a></nav>
     <form className="tr-form" inert={task.busy} onSubmit={(e) => { e.preventDefault(); translate(!source?.adapter.translate); }}>
-      <div>Original language<StubButton stub="translate-source" className="tr-field" aria-label="Original language: found automatically"><span>Auto-detect</span><ChevronDown size={16} aria-hidden="true" /></StubButton></div><ArrowRight size={18} aria-hidden="true" />
+      <div>Original language<StubButton stub="translate-source" className="tr-field" aria-label="Original language: Auto-detect"><span>Auto-detect</span><ChevronDown size={16} aria-hidden="true" /></StubButton></div><ArrowRight size={18} aria-hidden="true" />
       <div>Translate to<LanguagePicker value={languages} onChange={(languages) => patch({ languages })} /></div>
-      <div>Lips<StubButton stub="translate-engine" className="tr-field" aria-label="Lips: not changed"><span>Original</span><ChevronDown size={16} aria-hidden="true" /></StubButton></div>
+      <div>Lips<StubButton stub="translate-engine" className="tr-field" aria-label="Lips: Original"><span>Original</span><ChevronDown size={16} aria-hidden="true" /></StubButton></div>
       <Button type="submit" variant="primary" disabled={!canStart}
         aria-label={count && source?.adapter.translate ? `Translate ${plural(count, 'scene')}` : undefined}>
         {source?.adapter.translate ? 'Translate' : 'Start'}
